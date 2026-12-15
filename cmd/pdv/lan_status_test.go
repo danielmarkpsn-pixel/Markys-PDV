@@ -2,16 +2,16 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"net"
 	"testing"
 )
 
 func TestIsPrivateLANIPv4(t *testing.T) {
 	tests := []struct {
 		name string
-		ip string
+		ip   string
 		want bool
 	}{
 		{name: "RFC1918 10/8", ip: "10.20.30.40", want: true},
@@ -43,9 +43,9 @@ func TestNetworkInfoGET(t *testing.T) {
 		t.Fatalf("GET status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	var payload struct {
-		Status string `json:"status"`
-		MDNSURL string `json:"mdns_url"`
-		Port string `json:"port"`
+		Status    string       `json:"status"`
+		MDNSURL   string       `json:"mdns_url"`
+		Port      string       `json:"port"`
 		Addresses []lanAddress `json:"addresses"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {

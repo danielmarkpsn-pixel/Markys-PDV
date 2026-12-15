@@ -398,6 +398,52 @@ a,.eyebrow,.dashboard-hero .eyebrow,.page-heading .eyebrow{color:var(--brand-pri
 </style>
 
 <style>
+
+/* Sistema visual premium global MARKYS */
+:root{--markys-ink:#172538;--markys-navy:#14243a;--markys-gold:#b9975b;--markys-paper:#f5f3ee;--panel:#fff;--line:#e8e1d5;--muted:#788393;--green:#b9975b}
+body{background:radial-gradient(ellipse at 10% 0%,#fffaf0 0,transparent 34%),linear-gradient(135deg,#f7f6f2,#f0eee8)!important;color:#263447!important}
+header{background:rgba(255,255,255,.96)!important;border-bottom:1px solid #e8dfd0!important;box-shadow:0 5px 22px #182a3b0a!important}
+header .brand h1{color:#14243a!important;letter-spacing:.3px}
+header .brand small{color:#9a7b4e!important}
+h1,h2,h3,h4{color:#1b2c42}
+small,.muted{color:#788393}
+main{background:transparent}
+.card,section,.quick-section,.scan-panel,.product-focus,.cart-panel,.checkout-panel,.product-editor,.pos-card,.receipt-card{background:#fff!important;border-color:#e8e1d5!important;box-shadow:0 8px 26px #1b2a3a0a!important}
+.value,.checkout-total,.product-focus-meta strong{color:#9b7843!important}
+input,select{background:#fcfbf8!important;color:#263447!important;border-color:#ded8cd!important}
+input:focus,select:focus{border-color:#b9975b!important;box-shadow:0 0 0 3px #b9975b24!important}
+button{background:linear-gradient(135deg,#c7aa75,#a4824d)!important;color:#172538!important;border:1px solid #a4824d!important;box-shadow:0 5px 13px #9c78451c!important}
+button:hover:not(:disabled){filter:brightness(1.04);box-shadow:0 8px 18px #9c78452b!important}
+button.secondary,.secondary,.product-tab{background:#f4f1ea!important;color:#526174!important;border:1px solid #e4dccf!important;box-shadow:none!important}
+button.danger,.danger{background:linear-gradient(135deg,#b94a4a,#913737)!important;color:#fff!important;border:0!important}
+.sidebar{background:linear-gradient(180deg,#17283e,#122136)!important;border-right:1px solid #263b53!important;box-shadow:5px 0 22px #14243a12!important}
+.sidebar-brand{border-bottom-color:#31435a!important}
+.sidebar-brand-name{color:#f7f3e9!important}.sidebar-brand-sub{color:#b7ad9b!important}
+.sidebar-title{color:#b6a27f!important}
+.nav-button{color:#d3d9e0!important;background:transparent!important;border-color:transparent!important}
+.nav-button:hover{background:#263a53!important;color:#fff!important}
+.nav-button.active{background:linear-gradient(100deg,#d4b982,#b9975b)!important;color:#172538!important;border-color:#d4b982!important;box-shadow:inset 3px 0 #fff3d9!important}
+.quick-action{background:#fcfbf8!important;border-color:#e8e1d5!important;color:#34465c!important}
+.quick-action:hover,.quick-action.active{background:#f7f0e3!important;border-color:#d8c49e!important;color:#765a30!important}
+.quick-icon,.scan-icon,.section-number,.checkout-symbol,.stat-icon.blue,.stat-icon.cyan,.stat-icon.green,.stat-icon.violet{background:#f3eee4!important;color:#9a7845!important}
+.tag,.pill,.item-counter{background:#f5f0e6!important;border-color:#e8dcc5!important;color:#8b6c3e!important}
+th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!important}th,td{border-bottom-color:#eee8de!important}
+#message,#saleMessage{color:#26765e!important}
+.auth-gate{background:radial-gradient(ellipse at 15% 10%,#263d59 0,transparent 42%),linear-gradient(135deg,#0e1929,#172a42)!important}
+.auth-card{background:linear-gradient(145deg,#1a2b42,#132238)!important;border-color:#4b5a6c!important;box-shadow:0 24px 90px #0005!important}
+.auth-card h2,.auth-brand h1{color:#f5f0e6!important}
+.auth-card label{color:#d4d9df!important}.auth-card input{background:#0e1929!important;color:#fff!important;border-color:#46566a!important}
+.auth-brand .logo svg rect,.brand .logo svg rect,.sidebar-brand .logo svg rect{fill:#f4eddf!important;stroke:#c9ad78!important}
+.auth-brand .logo svg path,.brand .logo svg path,.sidebar-brand .logo svg path{fill:#9b7845!important}
+.auth-brand .logo svg path:last-child,.brand .logo svg path:last-child,.sidebar-brand .logo svg path:last-child{stroke:#765a30!important}
+.dashboard-hero{background:linear-gradient(112deg,#f4eee2,#fffdf8 54%,#ece4d6)!important;border-color:#e5d8c2!important}
+.dashboard-hero h2{color:#1b2c42!important}.dashboard-hero p{color:#667487!important}
+.dashboard-status{background:#fff!important;border-color:#e6ddce!important;color:#657286!important}
+.hero-cube{background:linear-gradient(145deg,#c9ad78,#927044)!important;border-color:#ead7b2!important;color:#172538!important;box-shadow:0 18px 35px #8d70413b!important}
+.orbit{border-color:#d3bd95!important}
+.live-indicator,.catalog-badge{background:#f8f5ee!important;border-color:#e8dcc8!important;color:#8b6c3e!important}
+@media(max-width:800px){.sidebar{background:#17283e!important}.nav-button.active{box-shadow:inset 0 -3px #c7aa75!important}}
+
 /* Identidade premium MARKYS: azul-marinho profundo, platina e dourado champanhe */
 :root{--markys-ink:#101b2b;--markys-navy:#14243a;--markys-gold:#b9975b;--markys-gold-soft:#f5eddf}
 .connection-intro{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:25px 30px;border:1px solid #e6dccb;border-radius:20px;background:radial-gradient(circle at 85% 15%,#fff7e8 0,transparent 38%),linear-gradient(120deg,#15263d,#203b59);color:#fff;box-shadow:0 18px 42px #172c461a}

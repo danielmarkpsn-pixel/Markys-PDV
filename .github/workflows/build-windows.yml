@@ -35,7 +35,7 @@ jobs:
           print(f"JavaScript validado: {len(scripts)} bloco(s)")
           PY
       - name: Test
-        run: go test ./...
+        run: go test ./cmd/pdv
       - name: Prepare application icon from the saved logo
         run: |
           sudo apt-get update

@@ -67,3 +67,27 @@ func TestNetworkInfoRejectsNonGET(t *testing.T) {
 		t.Fatalf("Allow header = %q, want GET", rec.Header().Get("Allow"))
 	}
 }
+
+func TestNetworkQRGeneratesPNGForPrivateIP(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/network/qr?ip=192.168.1.20", nil)
+	rec := httptest.NewRecorder()
+	networkQR(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET QR status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "image/png" {
+		t.Fatalf("Content-Type = %q, want image/png", got)
+	}
+	if len(rec.Body.Bytes()) < 100 {
+		t.Fatalf("QR PNG unexpectedly small: %d bytes", rec.Body.Len())
+	}
+}
+
+func TestNetworkQRRejectsPublicIP(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/network/qr?ip=8.8.8.8", nil)
+	rec := httptest.NewRecorder()
+	networkQR(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("public IP status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+}

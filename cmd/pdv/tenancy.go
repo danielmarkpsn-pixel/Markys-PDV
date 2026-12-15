@@ -155,6 +155,7 @@ func (a *App) serveTenant(w http.ResponseWriter,r *http.Request) {
 	mux:=http.NewServeMux()
 	mux.HandleFunc("/api/auth/manager-verify",app.authManagerVerify)
 	mux.HandleFunc("/api/company/branding",app.companyBranding)
+	mux.HandleFunc("/api/network", networkInfo)
 	mux.HandleFunc("/api/users",app.users)
 	mux.HandleFunc("/api/users/status",app.userStatus)
 	mux.HandleFunc("/api/users/role",app.userRole)

@@ -82,6 +82,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", a.health)
 	mux.HandleFunc("/api/network", networkInfo)
+	mux.HandleFunc("/api/network/qr", networkQR)
 	mux.HandleFunc("/api/auth/companies", a.authCompanies)
 	mux.HandleFunc("/api/auth/status", a.authStatus)
 	mux.HandleFunc("/api/auth/setup", a.authSetup)

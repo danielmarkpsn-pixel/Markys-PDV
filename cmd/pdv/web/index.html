@@ -593,45 +593,7 @@ function printCompletedSale(sale,items,format,existingWindow,customer,payments){
  const customerBlock=customer?'<p><strong>Cliente:</strong> '+esc(customer.name||'')+'</p><p><strong>Telefone:</strong> '+esc(customer.phone||'Não informado')+'</p><p><strong>Endereço:</strong> '+esc(customer.address||'Não informado')+'</p>':'<p><strong>Cliente:</strong> Consumidor não identificado</p>';
  const paymentBlock=(payments||[]).map(p=>'<p><strong>Pagamento ('+esc(paymentNames[p.method]||p.method)+'):</strong> '+brl(p.amount_cents)+'</p>').join('')||'<p><strong>Pagamento:</strong> Não informado</p>';
  const page=thermal?'80mm':'210mm',padding=thermal?'3mm':'12mm';
- w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Venda '+esc(sale.sale_number)+'</title><style>@page{size:'+page+(thermal?' auto':' 297mm')+';margin:'+padding+'}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;margin:0;width:100%}h1{font-size:18px;text-align:center;margin:0 0 5px}p{margin:4px 0}.center{text-align:center}.rule{border-top:1px dashed #555;margin:9px 0}table{width:100%;border-collapse:collapse;font-size:'+(thermal?'10px':'12px')+'}th,td{text-align:left;vertical-align:top;padding:5px 2px;border-bottom:1px dashed #aaa}th{font-size:10px}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:16px;margin-top:10px}.foot{text-align:center;margin-top:14px;font-size:10px}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><h1>MARKYS PDV</h1><p class="center">Comprovante não fiscal de venda</p><div class="rule"></div><p>Venda: <strong>'+esc(sale.sale_number)+'</strong></p><p>Data: '+new Date().toLocaleString('pt-BR')+'</p>'+customerBlock+'<div class="rule"></div><table><thead><tr><th>Produto</th><th>Qtd.</th><th>Unit.</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total"><span>TOTAL</span><span>'+brl(sale.total_cents)+'</span></div><div class="rule"></div>'+paymentBlock+'<div class="rule"></div><p class="foot">Obrigado pela preferência!</p><\u0073cript>window.onload=()=>{window.onafterprint=()=>{parent.document.querySelector("#markysPrintFrame")?.remove()};setTimeout(()=>{window.focus();window.print();},150)}<\/script><script>
-async function loadLanAddresses(){
- const target=document.getElementById('lanAddresses');
- const status=document.getElementById('lanStatus');
- if(!target)return;
- target.innerHTML='<span class="muted">Atualizando endereços…</span>';
- try{
-  const response=await fetch('/api/network',{cache:'no-store'});
-  if(!response.ok)throw new Error('Não foi possível consultar a rede');
-  const data=await response.json();
-  if(!Array.isArray(data.addresses)||!data.addresses.length){
-   target.innerHTML='<span class="muted">Nenhum IPv4 privado foi detectado. Confira se o computador está conectado ao Wi-Fi ou cabo.</span>';
-  }else{
-   target.innerHTML=data.addresses.map(item=>'<div class="lan-address-item"><div><small>'+esc(item.interface||'Rede local')+'</small><a href="'+esc(item.url)+'" target="_blank" rel="noopener">'+esc(item.url)+'</a></div><button type="button" class="secondary" data-copy-url="'+esc(item.url)+'">Copiar IP</button></div>').join('');
-  }
-  status.textContent='Endereços detectados no computador principal. Se houver mais de uma rede, escolha o IP da mesma rede dos outros dispositivos.';
- }catch(error){
-  target.innerHTML='<span class="muted">Não foi possível carregar os endereços. Atualize a página ou use http://markyspdv.local:2222.</span>';
-  status.textContent='A descoberta por IP depende do servidor estar conectado à rede local.';
- }
-}
-async function copyLanURL(value,button){
- try{
-  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}
-  else{
-   const field=document.createElement('textarea');field.value=value;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();
-   if(!document.execCommand('copy'))throw new Error('copy failed');field.remove();
-  }
-  const previous=button.textContent;button.textContent='Copiado!';setTimeout(()=>button.textContent=previous,1600);
- }catch(e){window.prompt('Copie o endereço:',value);}
-}
-document.addEventListener('click',event=>{
- const button=event.target.closest('[data-copy-url]');
- if(button){copyLanURL(button.getAttribute('data-copy-url'),button);}
- if(event.target.closest('#refreshLanLinks'))loadLanAddresses();
-});
-
-</script>
-</body></html>');
+ w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Venda '+esc(sale.sale_number)+'</title><style>@page{size:'+page+(thermal?' auto':' 297mm')+';margin:'+padding+'}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;margin:0;width:100%}h1{font-size:18px;text-align:center;margin:0 0 5px}p{margin:4px 0}.center{text-align:center}.rule{border-top:1px dashed #555;margin:9px 0}table{width:100%;border-collapse:collapse;font-size:'+(thermal?'10px':'12px')+'}th,td{text-align:left;vertical-align:top;padding:5px 2px;border-bottom:1px dashed #aaa}th{font-size:10px}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:16px;margin-top:10px}.foot{text-align:center;margin-top:14px;font-size:10px}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><h1>MARKYS PDV</h1><p class="center">Comprovante não fiscal de venda</p><div class="rule"></div><p>Venda: <strong>'+esc(sale.sale_number)+'</strong></p><p>Data: '+new Date().toLocaleString('pt-BR')+'</p>'+customerBlock+'<div class="rule"></div><table><thead><tr><th>Produto</th><th>Qtd.</th><th>Unit.</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total"><span>TOTAL</span><span>'+brl(sale.total_cents)+'</span></div><div class="rule"></div>'+paymentBlock+'<div class="rule"></div><p class="foot">Obrigado pela preferência!</p><\u0073cript>window.onload=()=>{window.onafterprint=()=>{parent.document.querySelector("#markysPrintFrame")?.remove()};setTimeout(()=>{window.focus();window.print();},150)}<\/script></body></html>');
  w.document.close();
  frame.onload=()=>{};
  setTimeout(()=>{if(frame.isConnected)frame.remove()},60000);
@@ -910,6 +872,43 @@ async function quoteInit(){try{[quoteProducts,quoteCustomers]=await Promise.all(
 quote$('#quoteAddProduct').addEventListener('click',()=>{const p=quoteProducts.find(x=>x.id===Number(quote$('#quoteProductSelect').value));if(!p)return;quoteItems.push({product_id:p.id,code:p.code,name:p.name,unit:p.unit,quantity:1,unit_price_cents:p.price_cents});quoteRenderItems()});quote$('#quoteCustomerSelect').addEventListener('change',quoteFillCustomer);quote$('#quoteDiscount').addEventListener('input',quoteCalc);quote$('#quoteSave').addEventListener('click',quoteSave);quote$('#quoteNew').addEventListener('click',quoteReset);quote$('#quotePrint').addEventListener('click',()=>window.print());quote$('#quoteSearch').addEventListener('input',quoteRenderRecords);
 
 initAuth();
+
+async function loadLanAddresses(){
+ const target=document.getElementById('lanAddresses');
+ const status=document.getElementById('lanStatus');
+ if(!target)return;
+ target.innerHTML='<span class="muted">Atualizando endereços…</span>';
+ try{
+  const response=await fetch('/api/network',{cache:'no-store'});
+  if(!response.ok)throw new Error('Não foi possível consultar a rede');
+  const data=await response.json();
+  if(!Array.isArray(data.addresses)||!data.addresses.length){
+   target.innerHTML='<span class="muted">Nenhum IPv4 privado foi detectado. Confira se o computador está conectado ao Wi-Fi ou cabo.</span>';
+  }else{
+   target.innerHTML=data.addresses.map(item=>'<div class="lan-address-item"><div><small>'+esc(item.interface||'Rede local')+'</small><a href="'+esc(item.url)+'" target="_blank" rel="noopener">'+esc(item.url)+'</a></div><button type="button" class="secondary" data-copy-url="'+esc(item.url)+'">Copiar IP</button></div>').join('');
+  }
+  status.textContent='Endereços detectados no computador principal. Se houver mais de uma rede, escolha o IP da mesma rede dos outros dispositivos.';
+ }catch(error){
+  target.innerHTML='<span class="muted">Não foi possível carregar os endereços. Atualize a página ou use http://markyspdv.local:2222.</span>';
+  status.textContent='A descoberta por IP depende do servidor estar conectado à rede local.';
+ }
+}
+async function copyLanURL(value,button){
+ try{
+  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}
+  else{
+   const field=document.createElement('textarea');field.value=value;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();
+   if(!document.execCommand('copy'))throw new Error('copy failed');field.remove();
+  }
+  const previous=button.textContent;button.textContent='Copiado!';setTimeout(()=>button.textContent=previous,1600);
+ }catch(e){window.prompt('Copie o endereço:',value);}
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-copy-url]');
+ if(button){copyLanURL(button.getAttribute('data-copy-url'),button);}
+ if(event.target.closest('#refreshLanLinks'))loadLanAddresses();
+});
+
 </script></div></body></html>
 <style>
 #view-productForm .category-create-row{grid-column:1/-1;justify-content:center;align-items:center;text-align:center;margin:4px 0 0}

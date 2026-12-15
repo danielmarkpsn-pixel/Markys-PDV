@@ -81,6 +81,7 @@ func main() {
 	a := &App{db: db, dbPath: dbPath, masterDB: db}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", a.health)
+	mux.HandleFunc("/api/network", networkInfo)
 	mux.HandleFunc("/api/auth/companies", a.authCompanies)
 	mux.HandleFunc("/api/auth/status", a.authStatus)
 	mux.HandleFunc("/api/auth/setup", a.authSetup)

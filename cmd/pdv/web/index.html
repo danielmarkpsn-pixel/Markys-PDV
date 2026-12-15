@@ -777,6 +777,7 @@ function enterApp(user){
  applyBranding(user);fetch('/api/company/branding').then(r=>r.ok?r.json():null).then(b=>{if(b)applyBranding(b)}).catch(()=>{});
  const isAdmin=String(user.role||'').toLowerCase()==='admin';
  const isGlobalAdmin=Boolean(user.global_admin)||(isAdmin&&Number(user.company_id||0)===0);
+ const connectionNav=document.querySelector('#connectionNav');if(connectionNav)connectionNav.hidden=!(isAdmin||String(user.role||'').toLowerCase()==='manager');
  // setupModuleMenus remove o título legado; não acessar um elemento que já não existe.
  const adminTitle=document.querySelector('#adminMenuTitle');
  if(adminTitle)adminTitle.hidden=!isAdmin;
@@ -794,7 +795,7 @@ function enterApp(user){
  }else{
   activateView('view-dashboard',document.querySelector('[data-view="view-dashboard"]'));
   load();renderCart();loadCash();
-  if(user.role==='admin'||user.role==='manager'){loadLanAddresses();}else{const connectionNav=document.querySelector('#connectionNav');if(connectionNav)connectionNav.hidden=true;}
+  if(user.role==='admin'||user.role==='manager')loadLanAddresses();
  }
 }
 async function loadCashierProducts(){

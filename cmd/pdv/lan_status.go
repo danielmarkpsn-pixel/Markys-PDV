@@ -2,6 +2,7 @@ package main
 
 import (
 	"net"
+	"os"
 	"net/http"
 	"sort"
 	"strings"
@@ -60,7 +61,7 @@ func networkInfo(w http.ResponseWriter, r *http.Request) {
 		return addresses[i].Interface < addresses[j].Interface
 	})
 
-	hostname, _ := net.Hostname()
+	hostname, _ := os.Hostname()
 	jsonOut(w, http.StatusOK, map[string]any{
 		"status":      "ok",
 		"hostname":    hostname,

@@ -3,6 +3,8 @@ package main
 import (
 	"net"
 	"net/http"
+
+	"github.com/skip2/go-qrcode"
 	"os"
 	"sort"
 	"strings"
@@ -77,4 +79,35 @@ func isPrivateLANIPv4(ip net.IP) bool {
 	}
 	private := ip.IsPrivate()
 	return private && !strings.HasPrefix(ip.String(), "169.254.")
+}
+
+func networkQR(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "Método não permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	const port = "2222"
+	ipValue := strings.TrimSpace(r.URL.Query().Get("ip"))
+	var target string
+	if ipValue == "mdns" {
+		target = "http://markyspdv.local:" + port
+	} else {
+		ip := net.ParseIP(ipValue).To4()
+		if !isPrivateLANIPv4(ip) {
+			http.Error(w, "Endereço de rede inválido", http.StatusBadRequest)
+			return
+		}
+		target = "http://" + ip.String() + ":" + port
+	}
+	png, err := qrcode.Encode(target, qrcode.Medium, 280)
+	if err != nil {
+		http.Error(w, "Não foi possível gerar o QR Code", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(png)
 }

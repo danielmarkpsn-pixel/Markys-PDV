@@ -579,6 +579,24 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
 </section>
 </section></main></div>
 <script>
+/* Identidade persistente do terminal: cada navegador mantém seu próprio caixa. */
+(function(){
+ let key='';
+ try { key=localStorage.getItem('markys_pdv_terminal_key')||''; if(!/^[a-f0-9-]{32,64}$/i.test(key)){key=(crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})));localStorage.setItem('markys_pdv_terminal_key',key);} }
+ catch(_){key=window.__markysPDVTerminalKey||(window.__markysPDVTerminalKey=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)));}
+ window.__markysPDVTerminalKey=key;
+ const originalFetch=window.fetch.bind(window);
+ window.fetch=(input,init={})=>{
+   const url=typeof input==='string'?input:(input&&input.url)||'';
+   if(url.startsWith('/api/')){
+     const headers=new Headers(init.headers||(typeof Request!=='undefined'&&input instanceof Request?input.headers:undefined));
+     headers.set('X-PDV-Terminal',key);
+     init={...init,headers};
+   }
+   return originalFetch(input,init);
+ };
+})();
+
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(c/100);
 let products=[],cart=[],categories=[],suppliers=[];

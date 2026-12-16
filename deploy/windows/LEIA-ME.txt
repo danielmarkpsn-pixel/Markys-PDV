@@ -28,7 +28,7 @@ IMPORTANTE SOBRE OS DADOS
 - O computador principal hospeda o unico banco de dados compartilhado.
 - Os computadores clientes NAO criam bancos locais e nao armazenam uma copia independente dos cadastros e vendas.
 - A configuracao de cada computador fica em %APPDATA%\MARKYS\desktop.json.
-- O banco principal fica em %APPDATA%\MARKYS\data\markys-pdv.db no computador servidor.
+- O banco principal fica em data\markys-pdv.db, dentro da pasta do aplicativo no computador servidor. Esse caminho mantém compatibilidade com a versão anterior.
 - Faca backup regular da pasta data. Antes de atualizar, encerre o aplicativo em todos os computadores e copie essa pasta do servidor.
 - Se o computador principal for substituido, restaure o banco no novo servidor e atualize o endereco salvo nos clientes.
 
@@ -49,7 +49,7 @@ REDE E SEGURANCA
 DADOS E ATUALIZACOES
 - O banco principal fica em data\markys-pdv.db dentro da pasta do servidor.
 - Mantenha a pasta data em local permanente. Nao a apague ao atualizar.
-- Antes de atualizar, encerre o servidor e copie a pasta data para um local seguro.
+- Antes de atualizar, encerre o aplicativo em todos os computadores e copie a pasta data do servidor para um local seguro.
 - Teste periodicamente a recuperacao do backup.
 - As sessoes de login ficam em memoria e serao encerradas quando o servidor reiniciar.
 

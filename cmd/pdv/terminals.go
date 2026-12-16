@@ -48,11 +48,10 @@ func resolveCashTerminal(db *sql.DB, key string) (int64, string, error) {
 
 	// Preserve continuity: the first browser to access the upgraded system inherits
 	// the legacy terminal (and any currently open legacy session).
-	var legacyOpen int
-	if err := db.QueryRow("SELECT COUNT(*) FROM cash_sessions WHERE terminal_id=1 AND status='open'").Scan(&legacyOpen); err != nil { return 0,"",err }
-	var registered int
+	var registered, legacy int
 	if err := db.QueryRow("SELECT COUNT(*) FROM cash_terminals WHERE device_key<>'legacy-terminal'").Scan(&registered); err != nil { return 0,"",err }
-	if legacyOpen > 0 && registered == 0 {
+	if err := db.QueryRow("SELECT COUNT(*) FROM cash_terminals WHERE id=1 AND device_key='legacy-terminal'").Scan(&legacy); err != nil { return 0,"",err }
+	if legacy > 0 && registered == 0 {
 		if _,err := db.Exec("UPDATE cash_terminals SET device_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND device_key='legacy-terminal'",key); err != nil { return 0,"",err }
 		if err := db.QueryRow("SELECT id,name FROM cash_terminals WHERE device_key=?",key).Scan(&id,&name); err != nil { return 0,"",err }
 		return id,name,nil

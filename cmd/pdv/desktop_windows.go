@@ -133,8 +133,8 @@ func (h *desktopHandler) startLocalServer() error {
 	if err != nil {
 		return err
 	}
-	cfgDir := filepath.Dir(h.configPath)
-	dataDir := filepath.Join(cfgDir, "data")
+	appDir := filepath.Dir(exe)
+	dataDir := filepath.Join(appDir, "data")
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		return err
 	}

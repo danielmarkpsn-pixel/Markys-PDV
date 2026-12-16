@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,7 +123,8 @@ func (h *desktopHandler) activate(cfg desktopConfig) error {
 
 func (h *desktopHandler) startLocalServer() error {
 	if err := checkBackend("http://127.0.0.1:2222"); err == nil {
-		return errors.New("a porta 2222 já está em uso. Feche outra instância do MARKYS antes de iniciar")
+		// Reuse a compatible local server left running after an unexpected desktop exit.
+		return nil
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -183,6 +183,13 @@ func checkBackend(base string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("o servidor respondeu com status %d", resp.StatusCode)
+	}
+	var health struct { Status string `json:"status"`; Product string `json:"product"` }
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&health); err != nil {
+		return fmt.Errorf("resposta de saúde inválida: %w", err)
+	}
+	if health.Status != "ok" || health.Product != "MARKYS PDV" {
+		return errors.New("o endereço não respondeu como um servidor MARKYS PDV")
 	}
 	return nil
 }
@@ -273,7 +280,7 @@ func (h *desktopHandler) saveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	h.config, h.configured = cfg, true
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.Copy(w, bytes.NewBufferString(`{"ok":true}`))
+	_, _, _ = w.Write([]byte(`{"ok":true}`))
 }
 
 func (h *desktopHandler) close() {

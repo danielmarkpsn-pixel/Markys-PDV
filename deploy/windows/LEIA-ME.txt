@@ -1,71 +1,28 @@
-MARKYS PDV - APLICATIVO DESKTOP PARA WINDOWS
-===============================================
+MARKYS PDV - INSTALADOR PARA WINDOWS
+=====================================
 
-ARQUIVOS
-- MARKYS-PDV-windows-amd64.exe: aplicativo desktop do MARKYS PDV.
-- MicrosoftEdgeWebView2Setup.exe: instalador oficial Microsoft WebView2 (bootstrapper).
-- INSTALAR-WEBVIEW2.ps1: verifica o Runtime e instala automaticamente se estiver ausente.
-- INICIAR-MARKYS-PDV.bat: verifica o WebView2, prepara o Firewall e inicializa o aplicativo.
-- CONFIGURAR-SERVIDOR-LAN.ps1: libera TCP 2222 e UDP 5353 somente na rede Privada local.
-- REGISTRAR-INICIALIZACAO.ps1: registra a inicializacao automatica do computador principal.
-- MARKYS-PDV.ico: icone do aplicativo.
+INSTALACAO
+1. Execute MARKYS-PDV-Setup.exe.
+2. O instalador cria os atalhos e prepara o aplicativo.
+3. Na primeira abertura, escolha Computador principal ou Conectar a um servidor.
+4. No computador principal, mantenha o MARKYS PDV aberto e conectado à rede local.
 
-PRIMEIRA EXECUCAO - COMPUTADOR PRINCIPAL
-1. Crie uma pasta permanente, por exemplo C:\MARKYS-PDV.
-2. Extraia TODOS os arquivos do ZIP para essa pasta. Se ja existe uma instalacao, atualize os arquivos na MESMA pasta e preserve a pasta data; nao apague nem substitua o banco.
-3. Conecte o computador ao roteador por cabo ou Wi-Fi.
-4. Execute INICIAR-MARKYS-PDV.bat. Se o WebView2 Runtime estiver ausente, o pacote executara o instalador oficial da Microsoft automaticamente.
-5. Na tela inicial do MARKYS PDV, escolha "Computador principal".
-6. Crie a conta de administrador na primeira utilizacao.
-7. Mantenha o computador ligado e conectado a rede enquanto os outros computadores utilizarem o PDV.
+COMPUTADORES CLIENTES
+Instale o mesmo MARKYS-PDV-Setup.exe em cada computador. Na primeira abertura, selecione Conectar a um servidor e informe o endereço mostrado na aba Conexão do computador principal.
 
-PRIMEIRA EXECUCAO - DEMAIS COMPUTADORES
-1. Extraia o mesmo pacote em cada computador cliente.
-2. Execute INICIAR-MARKYS-PDV.bat (ou MARKYS-PDV-windows-amd64.exe se o WebView2 ja estiver instalado).
-3. Escolha "Conectar a um servidor".
-4. Informe o endereco exibido na aba Conexao do computador principal, por exemplo http://192.168.0.10:2222.
-5. O aplicativo testa o endereco antes de salvar a configuracao.
+ATUALIZACOES E BANCO DE DADOS
+- O aplicativo é instalado na pasta de programas do usuário.
+- O banco do servidor fica em data\markys-pdv.db dentro da pasta de instalação.
+- Atualizações substituem os arquivos do programa, mas preservam a pasta data.
+- Desinstalar o programa também preserva a pasta data para evitar perda dos dados.
+- Faça backup regular da pasta data antes de atualizar ou desinstalar.
+- Os clientes não mantêm banco independente.
 
-WEBVIEW2 - INSTALACAO AUTOMATICA
-- O pacote inclui o bootstrapper oficial do Microsoft Edge WebView2 Runtime.
-- O inicializador verifica o registro do Windows e nao reinstala o Runtime se ele ja estiver presente.
-- Se estiver ausente, executa a instalacao silenciosa. O bootstrapper precisa de internet somente para baixar o Runtime na primeira instalacao.
-- Depois de instalado, o Runtime permanece no Windows e o MARKYS funciona na rede local sem internet.
-- O Runtime Evergreen recebe atualizacoes de seguranca da Microsoft.
-- A instalacao pode ser por usuario; se houver politica corporativa ou restricao do Windows, pode ser necessario autorizar a instalacao.
+WEBVIEW2
+O instalador inclui o bootstrapper oficial Microsoft WebView2. Se o Runtime estiver ausente, a primeira instalação precisa de internet para baixá-lo. Depois disso, o uso normal na rede local não depende de internet.
 
-IMPORTANTE SOBRE OS DADOS
-- O computador principal hospeda o unico banco de dados compartilhado.
-- Os computadores clientes NAO criam bancos locais e nao armazenam uma copia independente dos cadastros e vendas.
-- A configuracao de cada computador fica em %APPDATA%\MARKYS\desktop.json.
-- O banco principal fica em data\markys-pdv.db, dentro da pasta do aplicativo no computador servidor. Esse caminho mantém compatibilidade com a versão anterior.
-- Faca backup regular da pasta data. Antes de atualizar, encerre o aplicativo em todos os computadores e copie essa pasta do servidor.
-- Se o computador principal for substituido, restaure o banco no novo servidor e atualize o endereco salvo nos clientes.
+REDE
+Todos os computadores devem estar na mesma rede local. Não exponha a porta 2222 à internet. Use somente rede local confiável.
 
-INICIALIZACAO AUTOMATICA
-O inicializador registra o computador principal para iniciar o MARKYS no login do Windows. O computador principal precisa permanecer ligado para que os clientes acessem os dados compartilhados.
-
-REDE E SEGURANCA
-- Todos os computadores devem estar na mesma rede local.
-- O servidor escuta em 0.0.0.0:2222.
-- O Firewall libera TCP 2222 (PDV) e UDP 5353 (mDNS) somente no perfil Privado e para a sub-rede local.
-- Se a rede do Windows estiver como Publica, altere para Privada somente se for uma rede confiavel.
-- Nao encaminhe a porta 2222 para a internet nem exponha o sistema publicamente.
-- O acesso HTTP nao usa criptografia; utilize somente em rede local confiavel.
-
-DADOS E ATUALIZACOES
-- O banco principal fica em data\markys-pdv.db dentro da pasta do servidor.
-- Mantenha a pasta data em local permanente. Nao a apague ao atualizar.
-- Para atualizar, encerre o aplicativo em todos os computadores, faca uma copia da pasta data e extraia os novos arquivos na mesma pasta do servidor, preservando data\markys-pdv.db.
-- Teste periodicamente a recuperacao do backup.
-- As sessoes de login ficam em memoria e serao encerradas quando o servidor reiniciar.
-
-VALIDACAO ANTES DO USO REAL
-- Teste acesso simultaneo por Wi-Fi e cabo.
-- Faca vendas de teste e confira pagamentos, estoque e fechamento de caixa.
-- Teste as permissoes de cada perfil de usuario.
-- Valide leitor de codigo de barras e impressora utilizados pela loja.
-- O sistema nao emite NF-e nem NFC-e nesta versao.
-
-IMPORTANTE
-O pacote ainda nao e um instalador MSI nem um servico Windows. A inicializacao automatica e feita pelo atalho na pasta Inicializar do usuario. Para os clientes acessarem, o usuario do Windows no computador principal precisa estar conectado e o servidor em execucao.
+OBSERVACAO
+O pacote de distribuição é um único instalador. Os arquivos auxiliares ficam dentro da pasta de instalação e não precisam ser manipulados pelo usuário.

@@ -1,34 +1,42 @@
-MARKYS PDV - PACOTE PARA WINDOWS
-=================================
+MARKYS PDV - APLICATIVO DESKTOP PARA WINDOWS
+===============================================
 
 ARQUIVOS
-- MARKYS-PDV-windows-amd64.exe: servidor do sistema.
-- INICIAR-MARKYS-PDV.bat: inicia o servidor, configura o acesso local e registra a inicializacao automatica no Windows.
-- CONFIGURAR-SERVIDOR-LAN.ps1: cria regras de Firewall TCP 2222 e UDP 5353, restritas à rede Privada local.
-- REGISTRAR-INICIALIZACAO.ps1: registra a inicializacao automatica do servidor no login do Windows.
+- MARKYS-PDV-windows-amd64.exe: aplicativo desktop do MARKYS PDV.
+- INICIAR-MARKYS-PDV.bat: inicializa o aplicativo e prepara o Firewall no computador principal.
+- CONFIGURAR-SERVIDOR-LAN.ps1: libera TCP 2222 e UDP 5353 somente na rede Privada local.
+- REGISTRAR-INICIALIZACAO.ps1: registra a inicializacao automatica do computador principal.
 - MARKYS-PDV.ico: icone do aplicativo.
-- data\markys-pdv.db: banco criado automaticamente na primeira execucao.
 
-COMPUTADOR PRINCIPAL
+PRIMEIRA EXECUCAO - COMPUTADOR PRINCIPAL
 1. Crie uma pasta permanente, por exemplo C:\MARKYS-PDV.
 2. Extraia TODOS os arquivos do ZIP para essa pasta.
 3. Conecte o computador ao roteador por cabo ou Wi-Fi.
-4. Execute INICIAR-MARKYS-PDV.bat.
-5. Na primeira execucao, autorize a solicitacao do Firewall do Windows para liberar TCP 2222 e UDP 5353 na rede local. As regras ficam limitadas ao perfil Privado e à sub-rede local.
-6. Na primeira execucao, crie a conta de administrador.
-7. Mantenha a janela do servidor aberta enquanto utilizar o PDV.
+4. Execute INICIAR-MARKYS-PDV.bat e autorize a configuracao do Firewall do Windows.
+5. Na tela inicial do MARKYS PDV, escolha "Computador principal".
+6. Crie a conta de administrador na primeira utilizacao.
+7. Mantenha o computador ligado e conectado a rede enquanto os outros computadores utilizarem o PDV.
 
-O inicializador cria um atalho na pasta Inicializar do Windows. Nos proximos logins desse mesmo usuario, o servidor sera iniciado automaticamente. O computador principal precisa estar ligado e conectado à rede.
+PRIMEIRA EXECUCAO - DEMAIS COMPUTADORES
+1. Extraia o mesmo pacote em cada computador cliente.
+2. Execute MARKYS-PDV-windows-amd64.exe.
+3. Escolha "Conectar a um servidor".
+4. Informe o endereco exibido na aba Conexao do computador principal, por exemplo http://192.168.0.10:2222.
+5. O aplicativo testa o endereco antes de salvar a configuracao.
 
-OUTROS COMPUTADORES (CLIENTES)
-1. Conecte cada computador à mesma rede Wi-Fi ou cabeada do servidor.
-2. Abra Chrome, Edge ou outro navegador atualizado.
-3. Acesse http://markyspdv.local:2222.
-4. Entre com o usuario cadastrado no servidor.
+IMPORTANTE SOBRE OS DADOS
+- O computador principal hospeda o unico banco de dados compartilhado.
+- Os computadores clientes NAO criam bancos locais e nao armazenam uma copia independente dos cadastros e vendas.
+- A configuracao de cada computador fica em %APPDATA%\MARKYS\desktop.json.
+- O banco principal fica em %APPDATA%\MARKYS\data\markys-pdv.db no computador servidor.
+- Faca backup regular dessa pasta. Antes de atualizar, encerre o aplicativo em todos os computadores e copie os dados do servidor.
+- Se o computador principal for substituido, restaure o banco no novo servidor e atualize o endereco salvo nos clientes.
 
-Os clientes NAO precisam instalar o Markys PDV, executar scripts ou alterar o arquivo hosts. O nome markyspdv.local e anunciado automaticamente pelo servidor via mDNS.
+INICIALIZACAO AUTOMATICA
+O inicializador registra o computador principal para iniciar o MARKYS no login do Windows. O computador principal precisa permanecer ligado para que os clientes acessem os dados compartilhados.
 
-Se markyspdv.local nao resolver em uma rede especifica, use o endereco IPv4 exibido pelo Windows no computador principal, seguido de :2222. Exemplo: http://192.168.0.10:2222. O mDNS pode ser bloqueado por isolamento de clientes Wi-Fi, roteadores ou politicas corporativas.
+REQUISITO DO WINDOWS
+O aplicativo usa o Microsoft Edge WebView2 Runtime para apresentar a interface em uma janela desktop. O Windows 11 normalmente ja inclui esse componente. Em algumas instalacoes do Windows 10, pode ser necessario instalar o WebView2 Runtime antes do primeiro uso. Depois de instalado, a operacao do MARKYS na rede local nao depende de internet.
 
 REDE E SEGURANCA
 - Todos os computadores devem estar na mesma rede local.

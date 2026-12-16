@@ -2,12 +2,12 @@
 $ErrorActionPreference = "Stop"
 $startupFolder = [Environment]::GetFolderPath("Startup")
 $shortcutPath = Join-Path $startupFolder "MARKYS PDV Servidor.lnk"
-$batchPath = Join-Path $PSScriptRoot "INICIAR-MARKYS-PDV.bat"
-if (-not (Test-Path $batchPath)) { throw "INICIAR-MARKYS-PDV.bat nao foi encontrado." }
+$launcherPath = Join-Path $PSScriptRoot "INICIAR-MARKYS-PDV.vbs"
+if (-not (Test-Path $launcherPath)) { throw "Inicializador do MARKYS PDV nao foi encontrado." }
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcutPath)
-$link.TargetPath = Join-Path $env:SystemRoot "System32\cmd.exe"
-$link.Arguments = '/c "' + $batchPath + '"'
+$link.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
+$link.Arguments = '"' + $launcherPath + '"'
 $link.WorkingDirectory = $PSScriptRoot
 $link.Description = "Iniciar servidor MARKYS PDV"
 $link.Save()

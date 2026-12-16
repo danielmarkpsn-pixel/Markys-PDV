@@ -37,6 +37,7 @@ func migrateCashTerminals(db *sql.DB) error {
 
 // resolveCashTerminal permanently binds one browser profile to one cash terminal.
 func resolveCashTerminal(db *sql.DB, key string) (int64, string, error) {
+	if db == nil { return 0, "", errors.New("Banco de dados indisponível") }
 	key = strings.TrimSpace(key)
 	if key == "" { key = "legacy-terminal" }
 	if key != "legacy-terminal" && (len(key) < 24 || len(key) > 128) { return 0, "", errors.New("Identificador deste terminal inválido. Atualize a página.") }

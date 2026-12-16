@@ -12,7 +12,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -63,6 +62,16 @@ type saleLine struct {
 }
 
 func main() {
+	if runtime.GOOS == "windows" && os.Getenv("PDV_INTERNAL_SERVER") != "1" {
+		if err := runDesktop(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	runServer()
+}
+
+func runServer() {
 	dbPath := env("PDV_DB", defaultDatabasePath())
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0750); err != nil { log.Fatal(err) }
 	db, err := sql.Open("sqlite", dbPath)
@@ -98,7 +107,6 @@ func main() {
 	srv := &http.Server{Addr: env("PDV_ADDR", "0.0.0.0:2222"), Handler: headers(a.rootHandler(mux)), ReadHeaderTimeout: 5*time.Second}
 	startLocalDiscovery(2222)
 	log.Printf("MARKYS PDV listening on %s", srv.Addr)
-	openBrowserWhenReady()
 	log.Fatal(srv.ListenAndServe())
 }
 
@@ -394,61 +402,3 @@ func env(k,d string)string{v:=strings.TrimSpace(os.Getenv(k));if v==""{return d}
 func headers(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Cache-Control","no-store, no-cache, must-revalidate");w.Header().Set("Pragma","no-cache");next.ServeHTTP(w,r)})}
 
 
-// openBrowserWhenReady opens the local interface after the HTTP server starts.
-// It is intentionally Windows-only so headless/Linux deployments are unaffected.
-// openWindowsAppBrowser starts Edge or Chrome in app mode with silent printing enabled.
-// This keeps checkout on one screen and sends print jobs to the Windows default printer.
-func openWindowsAppBrowser(url string) bool {
-	if runtime.GOOS != "windows" { return false }
-	local := os.Getenv("LOCALAPPDATA")
-	programFiles := os.Getenv("PROGRAMFILES")
-	programFilesX86 := os.Getenv("PROGRAMFILES(X86)")
-	candidates := []string{
-		filepath.Join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
-		filepath.Join(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
-		filepath.Join(local, "Microsoft", "Edge", "Application", "msedge.exe"),
-		filepath.Join(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
-		filepath.Join(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
-		filepath.Join(local, "Google", "Chrome", "Application", "chrome.exe"),
-	}
-	for _, browser := range candidates {
-		if browser == "" { continue }
-		if _, err := os.Stat(browser); err != nil { continue }
-		cmd := exec.Command(browser, "--kiosk-printing", "--app="+url)
-		if err := cmd.Start(); err != nil {
-			log.Printf("Não foi possível iniciar o navegador em modo de impressão silenciosa (%s): %v", browser, err)
-			continue
-		}
-		log.Printf("Interface aberta em modo aplicativo com impressão silenciosa: %s", browser)
-		return true
-	}
-	return false
-}
-
-func openBrowserWhenReady() {
-	if runtime.GOOS != "windows" {
-		return
-	}
-	go func() {
-		const url = "http://localhost:2222"
-		client := &http.Client{Timeout: 500 * time.Millisecond}
-		for attempt := 0; attempt < 40; attempt++ {
-			resp, err := client.Get(url + "/api/health")
-			if err == nil {
-				_ = resp.Body.Close()
-				if resp.StatusCode == http.StatusOK {
-					if !openWindowsAppBrowser(url) {
-						if err := exec.Command("cmd", "/c", "start", "", url).Start(); err != nil {
-							log.Printf("Não foi possível abrir o navegador automaticamente: %v", err)
-						} else {
-							log.Printf("Navegador padrão aberto. Para impressão silenciosa, inicie o Edge/Chrome com --kiosk-printing.")
-						}
-					}
-					return
-				}
-			}
-			time.Sleep(250 * time.Millisecond)
-		}
-		log.Printf("O servidor iniciou, mas não foi possível confirmar a interface em %s", url)
-	}()
-}

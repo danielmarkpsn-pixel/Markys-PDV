@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
-  test-and-build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,6 @@ jobs:
           import re
           import subprocess
           from pathlib import Path
-
           html = Path("cmd/pdv/web/index.html").read_text(encoding="utf-8")
           scripts = re.findall(r'<script[^>]*>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
           if not scripts:
@@ -34,30 +33,69 @@ jobs:
               subprocess.run(["node", "--check", str(path)], check=True)
           print(f"JavaScript validado: {len(scripts)} bloco(s)")
           PY
-      - name: Test
+      - name: Test Go server and LAN endpoints
         run: go test ./cmd/pdv
-      - name: Prepare application icon from the saved logo
+
+  prepare-icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: true
+      - name: Prepare Windows application icon
         run: |
           sudo apt-get update
           sudo apt-get install -y imagemagick
           go install github.com/akavel/rsrc@latest
-          mkdir -p dist/pacote
+          mkdir -p dist/cmd/pdv
           convert cmd/pdv/web/logo.png -define icon:auto-resize=256,128,64,48,32,16 dist/MARKYS-PDV.ico
-          "$(go env GOPATH)/bin/rsrc" -arch amd64 -ico dist/MARKYS-PDV.ico -o cmd/pdv/rsrc_windows_amd64.syso
-      - name: Build Windows x64
+          "$(go env GOPATH)/bin/rsrc" -arch amd64 -ico dist/MARKYS-PDV.ico -o dist/cmd/pdv/rsrc_windows_amd64.syso
+      - uses: actions/upload-artifact@v4
+        with:
+          name: markys-windows-icons
+          path: dist/
+          if-no-files-found: error
+
+  build-windows:
+    needs: [test, prepare-icons]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: true
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+          path-type: inherit
+      - uses: actions/download-artifact@v4
+        with:
+          name: markys-windows-icons
+          path: dist
+      - name: Resolve dependencies
+        run: go mod tidy
+      - name: Install Windows icon resource
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force cmd/pdv | Out-Null
+          Copy-Item dist/cmd/pdv/rsrc_windows_amd64.syso cmd/pdv/rsrc_windows_amd64.syso
+          New-Item -ItemType Directory -Force dist/pacote | Out-Null
+      - name: Build native Windows desktop application
         env:
-          CGO_ENABLED: 0
-          GOOS: windows
-          GOARCH: amd64
+          CGO_ENABLED: 1
+        run: go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/pacote/MARKYS-PDV-windows-amd64.exe ./cmd/pdv
+      - name: Assemble Windows package
+        shell: pwsh
         run: |
-          go build -trimpath -ldflags="-s -w" -o dist/pacote/MARKYS-PDV-windows-amd64.exe ./cmd/pdv
-      - name: Assemble Windows package files
-        run: |
-          cp deploy/windows/INICIAR-MARKYS-PDV.bat dist/pacote/
-          cp deploy/windows/LEIA-ME.txt dist/pacote/
-          cp deploy/windows/CONFIGURAR-SERVIDOR-LAN.ps1 dist/pacote/
-          cp deploy/windows/REGISTRAR-INICIALIZACAO.ps1 dist/pacote/
-          cp dist/MARKYS-PDV.ico dist/pacote/
+          Copy-Item deploy/windows/INICIAR-MARKYS-PDV.bat dist/pacote/
+          Copy-Item deploy/windows/LEIA-ME.txt dist/pacote/
+          Copy-Item deploy/windows/CONFIGURAR-SERVIDOR-LAN.ps1 dist/pacote/
+          Copy-Item deploy/windows/REGISTRAR-INICIALIZACAO.ps1 dist/pacote/
+          Copy-Item dist/MARKYS-PDV.ico dist/pacote/
       - uses: actions/upload-artifact@v4
         with:
           name: MARKYS-PDV-Windows-x64

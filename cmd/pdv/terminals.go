@@ -52,12 +52,20 @@ func resolveCashTerminal(db *sql.DB, key string) (int64, string, error) {
 	if err := db.QueryRow("SELECT COUNT(*) FROM cash_terminals WHERE device_key<>'legacy-terminal'").Scan(&registered); err != nil { return 0,"",err }
 	if err := db.QueryRow("SELECT COUNT(*) FROM cash_terminals WHERE id=1 AND device_key='legacy-terminal'").Scan(&legacy); err != nil { return 0,"",err }
 	if legacy > 0 && registered == 0 {
-		if _,err := db.Exec("UPDATE cash_terminals SET device_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND device_key='legacy-terminal'",key); err != nil { return 0,"",err }
-		if err := db.QueryRow("SELECT id,name FROM cash_terminals WHERE device_key=?",key).Scan(&id,&name); err != nil { return 0,"",err }
-		return id,name,nil
+		res,updateErr := db.Exec("UPDATE cash_terminals SET device_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND device_key='legacy-terminal'",key)
+		if updateErr != nil { return 0,"",updateErr }
+		changed,_ := res.RowsAffected()
+		if changed == 1 {
+			if err := db.QueryRow("SELECT id,name FROM cash_terminals WHERE device_key=?",key).Scan(&id,&name); err != nil { return 0,"",err }
+			return id,name,nil
+		}
+		// Another browser claimed the legacy terminal at the same time; this one gets a new ID.
 	}
 	res,err := db.Exec("INSERT INTO cash_terminals(device_key,name) VALUES(?,'')",key)
-	if err != nil { return 0,"",err }
+	if err != nil {
+		if lookupErr:=db.QueryRow("SELECT id,name FROM cash_terminals WHERE device_key=?",key).Scan(&id,&name); lookupErr==nil { return id,name,nil }
+		return 0,"",err
+	}
 	id,err = res.LastInsertId()
 	if err != nil { return 0,"",err }
 	name = fmt.Sprintf("Caixa %02d",id)

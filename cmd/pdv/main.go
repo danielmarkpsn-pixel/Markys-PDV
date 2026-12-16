@@ -84,6 +84,7 @@ func runServer() {
 	if _, err = db.Exec(string(schema)); err != nil { log.Fatal(err) }
 	if err = migrateProductColumns(db); err != nil { log.Fatal(err) }
 	if err = migrateSaleCustomerColumn(db); err != nil { log.Fatal(err) }
+	if err = migrateCashTerminals(db); err != nil { log.Fatal(err) }
 	if err = initCompanies(db); err != nil { log.Fatal(err) }
 	webRoot, err := fs.Sub(assets, "web")
 	if err != nil { log.Fatal(err) }

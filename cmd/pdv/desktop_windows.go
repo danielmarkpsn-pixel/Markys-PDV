@@ -45,7 +45,7 @@ func runDesktop() error {
 	if err != nil {
 		return err
 	}
-	return wails.Run(&options.App{
+	err = wails.Run(&options.App{
 		Title:             "MARKYS PDV",
 		Width:             1440,
 		Height:            920,
@@ -56,6 +56,10 @@ func runDesktop() error {
 		AssetServer:       &assetserver.Options{Handler: handler},
 		OnShutdown:        func(context.Context) { handler.close() },
 	})
+	if err != nil {
+		handler.close()
+	}
+	return err
 }
 
 func newDesktopHandler() (*desktopHandler, error) {

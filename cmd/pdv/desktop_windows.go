@@ -283,7 +283,7 @@ func (h *desktopHandler) saveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	h.config, h.configured = cfg, true
 	w.Header().Set("Content-Type", "application/json")
-	_, _, _ = w.Write([]byte(`{"ok":true}`))
+	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
 func (h *desktopHandler) close() {

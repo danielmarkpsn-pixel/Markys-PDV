@@ -1,0 +1,8 @@
+{
+  "name": "MARKYS PDV",
+  "outputfilename": "MARKYS-PDV",
+  "frontend:dir": "web",
+  "frontend:install": "",
+  "frontend:build": "",
+  "build:dir": "build"
+}

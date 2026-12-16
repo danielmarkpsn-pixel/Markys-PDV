@@ -15,7 +15,7 @@ set "PDV_ADDR=0.0.0.0:2222"
 
 echo.
 echo ============================================
-echo          MARKYS PDV - SERVIDOR
+echo          MARKYS PDV - DESKTOP
 echo ============================================
 echo.
 echo Configurando o acesso seguro na rede local...
@@ -29,11 +29,9 @@ REM Registra o servidor para iniciar automaticamente no proximo login do Windows
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0REGISTRAR-INICIALIZACAO.ps1"
 
 echo.
-echo Servidor local: http://localhost:2222
-echo Acesso dos clientes: http://markyspdv.local:2222
-echo.
-echo Mantenha esta janela aberta enquanto usar o PDV.
-echo Para encerrar, pressione Ctrl+C nesta janela.
+echo O MARKYS PDV sera aberto em uma janela propria.
+echo Na primeira execucao, escolha se este computador sera servidor ou cliente.
+echo Para o computador principal, mantenha o aplicativo aberto durante o uso da loja.
 echo.
 
 "MARKYS-PDV-windows-amd64.exe"

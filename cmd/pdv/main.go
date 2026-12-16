@@ -363,7 +363,7 @@ func (a *App) createSale(w http.ResponseWriter,r *http.Request) {
 	total:=subtotal-req.Discount
 	if paid!=total {http.Error(w,fmt.Sprintf("Payment total must equal sale total (%d cents)",total),400);return}
 	var cashSessionID int64
-	err = tx.QueryRow(`SELECT id FROM cash_sessions WHERE status='open' AND terminal_id=? ORDER BY id DESC LIMIT 1`).Scan(&cashSessionID,terminalID)
+	err = tx.QueryRow(`SELECT id FROM cash_sessions WHERE status='open' AND terminal_id=? ORDER BY id DESC LIMIT 1`,terminalID).Scan(&cashSessionID)
 	if errors.Is(err,sql.ErrNoRows) { http.Error(w,"Abra o caixa antes de finalizar vendas",409); return }
 	if err != nil { http.Error(w,"Erro ao verificar caixa",500); return }
 	number:="MK"+time.Now().Format("20060102150405.000000000")

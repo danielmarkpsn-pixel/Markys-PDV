@@ -10,7 +10,7 @@ ARQUIVOS
 
 PRIMEIRA EXECUCAO - COMPUTADOR PRINCIPAL
 1. Crie uma pasta permanente, por exemplo C:\MARKYS-PDV.
-2. Extraia TODOS os arquivos do ZIP para essa pasta.
+2. Extraia TODOS os arquivos do ZIP para essa pasta. Se ja existe uma instalacao, atualize os arquivos na MESMA pasta e preserve a pasta data; nao apague nem substitua o banco.
 3. Conecte o computador ao roteador por cabo ou Wi-Fi.
 4. Execute INICIAR-MARKYS-PDV.bat e autorize a configuracao do Firewall do Windows.
 5. Na tela inicial do MARKYS PDV, escolha "Computador principal".
@@ -49,7 +49,7 @@ REDE E SEGURANCA
 DADOS E ATUALIZACOES
 - O banco principal fica em data\markys-pdv.db dentro da pasta do servidor.
 - Mantenha a pasta data em local permanente. Nao a apague ao atualizar.
-- Antes de atualizar, encerre o aplicativo em todos os computadores e copie a pasta data do servidor para um local seguro.
+- Para atualizar, encerre o aplicativo em todos os computadores, faca uma copia da pasta data e extraia os novos arquivos na mesma pasta do servidor, preservando data\\markys-pdv.db.
 - Teste periodicamente a recuperacao do backup.
 - As sessoes de login ficam em memoria e serao encerradas quando o servidor reiniciar.
 

@@ -9,14 +9,31 @@ if not exist "MARKYS-PDV-windows-amd64.exe" (
   exit /b 1
 )
 
-if not exist "data" mkdir "data"
-set "PDV_DB=%~dp0data\markys-pdv.db"
-set "PDV_ADDR=0.0.0.0:2222"
+if not exist "INSTALAR-WEBVIEW2.ps1" (
+  echo ERRO: instalador do WebView2 nao foi encontrado no pacote.
+  pause
+  exit /b 1
+)
 
 echo.
 echo ============================================
 echo          MARKYS PDV - DESKTOP
 echo ============================================
+echo.
+echo Verificando o componente Microsoft WebView2...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0INSTALAR-WEBVIEW2.ps1"
+if errorlevel 1 (
+  echo.
+  echo Nao foi possivel preparar o WebView2.
+  echo Se for a primeira instalacao, conecte este computador a internet e tente novamente.
+  pause
+  exit /b 1
+)
+
+if not exist "data" mkdir "data"
+set "PDV_DB=%~dp0data\markys-pdv.db"
+set "PDV_ADDR=0.0.0.0:2222"
+
 echo.
 echo Configurando o acesso seguro na rede local...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0CONFIGURAR-SERVIDOR-LAN.ps1"

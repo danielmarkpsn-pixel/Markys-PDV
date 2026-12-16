@@ -319,9 +319,6 @@ func (a *App) cancelSale(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) createSale(w http.ResponseWriter,r *http.Request) {
 	userID:=requestUserID(a,r)
-	terminalID,_,terminalErr:=resolveCashTerminal(a.db,terminalKey(r))
-	if terminalErr!=nil { http.Error(w,terminalErr.Error(),400); return }
-	if a.db!=nil { if err:=migrateSaleCustomerColumn(a.db);err!=nil { http.Error(w,"Não foi possível preparar o vínculo de cliente da venda",500);return } }
 	r.Body=http.MaxBytesReader(w,r.Body,1<<20)
 	var req SaleRequest
 	dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields()
@@ -341,6 +338,11 @@ func (a *App) createSale(w http.ResponseWriter,r *http.Request) {
 	methods:=map[string]bool{"cash":true,"pix":true,"debit":true,"credit":true,"voucher":true}
 	var paid int64
 	for _,p:=range req.Payments { if !methods[p.Method] || p.Amount<=0 || paid>math.MaxInt64-p.Amount {http.Error(w,"Invalid payment method or amount",400);return}; paid+=p.Amount }
+
+	// Reject malformed carts and payments before touching terminal or database state.
+	terminalID,_,terminalErr:=resolveCashTerminal(a.db,terminalKey(r))
+	if terminalErr!=nil { http.Error(w,terminalErr.Error(),400); return }
+	if err:=migrateSaleCustomerColumn(a.db);err!=nil { http.Error(w,"Não foi possível preparar o vínculo de cliente da venda",500);return }
 
 	tx,err:=a.db.Begin()
 	if err!=nil {http.Error(w,"Could not begin sale",500);return}

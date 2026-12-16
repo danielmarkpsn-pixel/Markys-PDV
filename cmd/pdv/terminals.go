@@ -94,7 +94,7 @@ func (a *App) cashReport(w http.ResponseWriter,r *http.Request) {
 	out:=[]entry{}
 	for rows.Next() {
 		var v entry
-		var sessionID, openedAt, closedAt, status sql.NullString
+		var openedAt, closedAt, status sql.NullString
 		var sid sql.NullInt64
 		if err:=rows.Scan(&v.TerminalID,&v.TerminalName,&sid,&openedAt,&closedAt,&status,&v.Opening,&v.Closing,&v.Cash,&v.Pix,&v.Debit,&v.Credit,&v.Voucher);err!=nil { http.Error(w,"Erro ao ler relatório",500); return }
 		if sid.Valid { v.SessionID=sid.Int64 }; if openedAt.Valid { v.OpenedAt=openedAt.String }; if closedAt.Valid { v.ClosedAt=closedAt.String }; if status.Valid { v.Status=status.String }

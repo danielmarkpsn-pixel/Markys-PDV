@@ -72,8 +72,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist\release | Out-Null
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "deploy\windows\MARKYS-PDV-Setup.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar o instalador Inno Setup." }
+          Push-Location deploy\windows
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "MARKYS-PDV-Setup.iss"
+          $compileExit = $LASTEXITCODE
+          Pop-Location
+          if ($compileExit -ne 0) { throw "Falha ao gerar o instalador Inno Setup." }
           if (-not (Test-Path "dist\release\MARKYS-PDV-Setup.exe")) { throw "Instalador final não foi gerado." }
       - uses: actions/upload-artifact@v4
         with:

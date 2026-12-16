@@ -3,7 +3,9 @@ MARKYS PDV - APLICATIVO DESKTOP PARA WINDOWS
 
 ARQUIVOS
 - MARKYS-PDV-windows-amd64.exe: aplicativo desktop do MARKYS PDV.
-- INICIAR-MARKYS-PDV.bat: inicializa o aplicativo e prepara o Firewall no computador principal.
+- MicrosoftEdgeWebView2Setup.exe: instalador oficial Microsoft WebView2 (bootstrapper).
+- INSTALAR-WEBVIEW2.ps1: verifica o Runtime e instala automaticamente se estiver ausente.
+- INICIAR-MARKYS-PDV.bat: verifica o WebView2, prepara o Firewall e inicializa o aplicativo.
 - CONFIGURAR-SERVIDOR-LAN.ps1: libera TCP 2222 e UDP 5353 somente na rede Privada local.
 - REGISTRAR-INICIALIZACAO.ps1: registra a inicializacao automatica do computador principal.
 - MARKYS-PDV.ico: icone do aplicativo.
@@ -12,17 +14,25 @@ PRIMEIRA EXECUCAO - COMPUTADOR PRINCIPAL
 1. Crie uma pasta permanente, por exemplo C:\MARKYS-PDV.
 2. Extraia TODOS os arquivos do ZIP para essa pasta. Se ja existe uma instalacao, atualize os arquivos na MESMA pasta e preserve a pasta data; nao apague nem substitua o banco.
 3. Conecte o computador ao roteador por cabo ou Wi-Fi.
-4. Execute INICIAR-MARKYS-PDV.bat e autorize a configuracao do Firewall do Windows.
+4. Execute INICIAR-MARKYS-PDV.bat. Se o WebView2 Runtime estiver ausente, o pacote executara o instalador oficial da Microsoft automaticamente.
 5. Na tela inicial do MARKYS PDV, escolha "Computador principal".
 6. Crie a conta de administrador na primeira utilizacao.
 7. Mantenha o computador ligado e conectado a rede enquanto os outros computadores utilizarem o PDV.
 
 PRIMEIRA EXECUCAO - DEMAIS COMPUTADORES
 1. Extraia o mesmo pacote em cada computador cliente.
-2. Execute MARKYS-PDV-windows-amd64.exe.
+2. Execute INICIAR-MARKYS-PDV.bat (ou MARKYS-PDV-windows-amd64.exe se o WebView2 ja estiver instalado).
 3. Escolha "Conectar a um servidor".
 4. Informe o endereco exibido na aba Conexao do computador principal, por exemplo http://192.168.0.10:2222.
 5. O aplicativo testa o endereco antes de salvar a configuracao.
+
+WEBVIEW2 - INSTALACAO AUTOMATICA
+- O pacote inclui o bootstrapper oficial do Microsoft Edge WebView2 Runtime.
+- O inicializador verifica o registro do Windows e nao reinstala o Runtime se ele ja estiver presente.
+- Se estiver ausente, executa a instalacao silenciosa. O bootstrapper precisa de internet somente para baixar o Runtime na primeira instalacao.
+- Depois de instalado, o Runtime permanece no Windows e o MARKYS funciona na rede local sem internet.
+- O Runtime Evergreen recebe atualizacoes de seguranca da Microsoft.
+- A instalacao pode ser por usuario; se houver politica corporativa ou restricao do Windows, pode ser necessario autorizar a instalacao.
 
 IMPORTANTE SOBRE OS DADOS
 - O computador principal hospeda o unico banco de dados compartilhado.
@@ -35,9 +45,6 @@ IMPORTANTE SOBRE OS DADOS
 INICIALIZACAO AUTOMATICA
 O inicializador registra o computador principal para iniciar o MARKYS no login do Windows. O computador principal precisa permanecer ligado para que os clientes acessem os dados compartilhados.
 
-REQUISITO DO WINDOWS
-O aplicativo usa o Microsoft Edge WebView2 Runtime para apresentar a interface em uma janela desktop. O Windows 11 normalmente ja inclui esse componente. Em algumas instalacoes do Windows 10, pode ser necessario instalar o WebView2 Runtime antes do primeiro uso. Depois de instalado, a operacao do MARKYS na rede local nao depende de internet.
-
 REDE E SEGURANCA
 - Todos os computadores devem estar na mesma rede local.
 - O servidor escuta em 0.0.0.0:2222.
@@ -49,7 +56,7 @@ REDE E SEGURANCA
 DADOS E ATUALIZACOES
 - O banco principal fica em data\markys-pdv.db dentro da pasta do servidor.
 - Mantenha a pasta data em local permanente. Nao a apague ao atualizar.
-- Para atualizar, encerre o aplicativo em todos os computadores, faca uma copia da pasta data e extraia os novos arquivos na mesma pasta do servidor, preservando data\\markys-pdv.db.
+- Para atualizar, encerre o aplicativo em todos os computadores, faca uma copia da pasta data e extraia os novos arquivos na mesma pasta do servidor, preservando data\markys-pdv.db.
 - Teste periodicamente a recuperacao do backup.
 - As sessoes de login ficam em memoria e serao encerradas quando o servidor reiniciar.
 

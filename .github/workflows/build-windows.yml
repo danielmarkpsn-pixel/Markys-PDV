@@ -1,4 +1,4 @@
-name: Build MARKYS PDV Windows
+name: Build MARKYS PDV Windows Installer
 on:
   push:
     branches: [main, master, "feature/**"]
@@ -7,19 +7,23 @@ on:
 permissions:
   contents: read
 jobs:
-  test-and-build:
-    runs-on: ubuntu-latest
+  test-and-package:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.x'
           cache: true
+      - name: Install packaging tools
+        shell: pwsh
+        run: choco install innosetup imagemagick -y --no-progress
       - name: Resolve dependencies
         run: go mod tidy
       - name: Validate embedded JavaScript syntax
+        shell: pwsh
         run: |
-          python3 - <<'PY'
+          @'
           import re
           import subprocess
           from pathlib import Path
@@ -28,41 +32,48 @@ jobs:
           if not scripts:
               raise SystemExit("Nenhum script inline encontrado em index.html")
           for index, script in enumerate(scripts):
-              path = Path(f"/tmp/markys-inline-{index}.js")
+              path = Path(f"inline-{index}.js")
               path.write_text(script, encoding="utf-8")
               subprocess.run(["node", "--check", str(path)], check=True)
           print(f"JavaScript validado: {len(scripts)} bloco(s)")
-          PY
+          '@ | Set-Content -Encoding utf8 validate-js.py
+          python validate-js.py
       - name: Test Go server and LAN endpoints
         run: go test ./cmd/pdv
       - name: Prepare Windows application icon
+        shell: pwsh
         run: |
-          sudo apt-get update
-          sudo apt-get install -y imagemagick
+          New-Item -ItemType Directory -Force dist | Out-Null
+          magick cmd/pdv/web/logo.png -define icon:auto-resize=256,128,64,48,32,16 dist/MARKYS-PDV.ico
           go install github.com/akavel/rsrc@latest
-          mkdir -p dist/pacote
-          convert cmd/pdv/web/logo.png -define icon:auto-resize=256,128,64,48,32,16 dist/MARKYS-PDV.ico
-          "$(go env GOPATH)/bin/rsrc" -arch amd64 -ico dist/MARKYS-PDV.ico -o cmd/pdv/rsrc_windows_amd64.syso
+          & "$env:USERPROFILE\go\bin\rsrc.exe" -arch amd64 -ico dist/MARKYS-PDV.ico -o cmd/pdv/rsrc_windows_amd64.syso
       - name: Download official Microsoft WebView2 bootstrapper
+        shell: pwsh
         run: |
-          curl --fail --location --retry 3 --output dist/pacote/MicrosoftEdgeWebView2Setup.exe "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-          test -s dist/pacote/MicrosoftEdgeWebView2Setup.exe
+          New-Item -ItemType Directory -Force dist\installer | Out-Null
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "dist\installer\MicrosoftEdgeWebView2Setup.exe"
+          if ((Get-Item "dist\installer\MicrosoftEdgeWebView2Setup.exe").Length -le 0) { throw "WebView2 bootstrapper vazio." }
       - name: Build native Windows desktop application
         env:
           CGO_ENABLED: 0
-          GOOS: windows
-          GOARCH: amd64
-        run: go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/pacote/MARKYS-PDV-windows-amd64.exe ./cmd/pdv
-      - name: Assemble Windows package files
+        run: go build -trimpath -ldflags="-s -w -H=windowsgui" -o "dist/installer/MARKYS-PDV.exe" ./cmd/pdv
+      - name: Assemble private installer payload
+        shell: pwsh
         run: |
-          cp deploy/windows/INICIAR-MARKYS-PDV.bat dist/pacote/
-          cp deploy/windows/INSTALAR-WEBVIEW2.ps1 dist/pacote/
-          cp deploy/windows/LEIA-ME.txt dist/pacote/
-          cp deploy/windows/CONFIGURAR-SERVIDOR-LAN.ps1 dist/pacote/
-          cp deploy/windows/REGISTRAR-INICIALIZACAO.ps1 dist/pacote/
-          cp dist/MARKYS-PDV.ico dist/pacote/
+          Copy-Item deploy/windows/INICIAR-MARKYS-PDV.bat dist/installer/
+          Copy-Item deploy/windows/INICIAR-MARKYS-PDV.vbs dist/installer/
+          Copy-Item deploy/windows/INSTALAR-WEBVIEW2.ps1 dist/installer/
+          Copy-Item deploy/windows/CONFIGURAR-SERVIDOR-LAN.ps1 dist/installer/
+          Copy-Item deploy/windows/REGISTRAR-INICIALIZACAO.ps1 dist/installer/
+      - name: Build single-file Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\release | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "deploy\windows\MARKYS-PDV-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar o instalador Inno Setup." }
+          if (-not (Test-Path "dist\release\MARKYS-PDV-Setup.exe")) { throw "Instalador final não foi gerado." }
       - uses: actions/upload-artifact@v4
         with:
-          name: MARKYS-PDV-Windows-x64
-          path: dist/pacote/
+          name: MARKYS-PDV-Instalador-Windows-x64
+          path: dist/release/MARKYS-PDV-Setup.exe
           if-no-files-found: error

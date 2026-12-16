@@ -162,6 +162,7 @@ func (a *App) serveTenant(w http.ResponseWriter,r *http.Request) {
 	mux.HandleFunc("/api/users/role",app.userRole)
 	mux.HandleFunc("/api/users/password",app.userPasswordReset)
 	mux.HandleFunc("/api/admin/audit",app.auditEntries)
+	mux.HandleFunc("/api/admin/cash-report",app.cashReport)
 	mux.HandleFunc("/api/admin/backup",app.databaseBackup)
 	mux.HandleFunc("/api/admin/backup/restore",app.restoreDatabase)
   mux.HandleFunc("/api/admin/equipment",app.equipment)

@@ -1,9 +1,9 @@
 $ErrorActionPreference = "Stop"
 $runtimeId = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 $registryPaths = @(
-  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\$runtimeId",
-  "HKLM:\\SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\$runtimeId",
-  "HKCU:\\Software\\Microsoft\\EdgeUpdate\\Clients\\$runtimeId"
+  "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$runtimeId",
+  "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$runtimeId",
+  "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$runtimeId"
 )
 
 function Test-WebView2Runtime {

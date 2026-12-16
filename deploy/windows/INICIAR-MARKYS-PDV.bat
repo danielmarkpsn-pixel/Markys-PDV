@@ -34,10 +34,10 @@ echo Na primeira execucao, escolha se este computador sera servidor ou cliente.
 echo Para o computador principal, mantenha o aplicativo aberto durante o uso da loja.
 echo.
 
-"MARKYS-PDV-windows-amd64.exe"
+start "" "MARKYS-PDV-windows-amd64.exe"
 if errorlevel 1 (
   echo.
-  echo O MARKYS PDV foi encerrado com erro.
+  echo Nao foi possivel iniciar o aplicativo MARKYS PDV.
   pause
 )
 endlocal

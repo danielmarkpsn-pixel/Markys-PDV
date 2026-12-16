@@ -39,7 +39,7 @@ func migrateCashTerminals(db *sql.DB) error {
 func resolveCashTerminal(db *sql.DB, key string) (int64, string, error) {
 	key = strings.TrimSpace(key)
 	if key == "" { key = "legacy-terminal" }
-	if len(key) < 24 || len(key) > 128 { return 0, "", errors.New("Identificador deste terminal inválido. Atualize a página.") }
+	if key != "legacy-terminal" && (len(key) < 24 || len(key) > 128) { return 0, "", errors.New("Identificador deste terminal inválido. Atualize a página.") }
 	var id int64
 	var name string
 	err := db.QueryRow("SELECT id,name FROM cash_terminals WHERE device_key=?", key).Scan(&id,&name)

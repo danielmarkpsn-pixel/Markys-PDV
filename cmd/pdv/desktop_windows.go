@@ -47,10 +47,6 @@ func runDesktop() error {
 	if err != nil {
 		return err
 	}
-	icon, err := assets.ReadFile("web/logo.png")
-	if err != nil {
-		return fmt.Errorf("não foi possível carregar o ícone do MARKYS: %w", err)
-	}
 	return wails.Run(&options.App{
 		Title:             "MARKYS PDV",
 		Width:             1440,
@@ -60,7 +56,6 @@ func runDesktop() error {
 		WindowStartState:  options.Maximised,
 		BackgroundColour:  &options.RGBA{R: 12, G: 20, B: 36, A: 255},
 		AssetServer:       &assetserver.Options{Handler: handler},
-		Icon:              icon,
 		OnShutdown:        func(context.Context) { handler.close() },
 	})
 }

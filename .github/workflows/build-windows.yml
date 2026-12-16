@@ -43,6 +43,10 @@ jobs:
           mkdir -p dist/pacote
           convert cmd/pdv/web/logo.png -define icon:auto-resize=256,128,64,48,32,16 dist/MARKYS-PDV.ico
           "$(go env GOPATH)/bin/rsrc" -arch amd64 -ico dist/MARKYS-PDV.ico -o cmd/pdv/rsrc_windows_amd64.syso
+      - name: Download official Microsoft WebView2 bootstrapper
+        run: |
+          curl --fail --location --retry 3 --output dist/pacote/MicrosoftEdgeWebView2Setup.exe "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+          test -s dist/pacote/MicrosoftEdgeWebView2Setup.exe
       - name: Build native Windows desktop application
         env:
           CGO_ENABLED: 0
@@ -52,6 +56,7 @@ jobs:
       - name: Assemble Windows package files
         run: |
           cp deploy/windows/INICIAR-MARKYS-PDV.bat dist/pacote/
+          cp deploy/windows/INSTALAR-WEBVIEW2.ps1 dist/pacote/
           cp deploy/windows/LEIA-ME.txt dist/pacote/
           cp deploy/windows/CONFIGURAR-SERVIDOR-LAN.ps1 dist/pacote/
           cp deploy/windows/REGISTRAR-INICIALIZACAO.ps1 dist/pacote/

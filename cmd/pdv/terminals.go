@@ -80,7 +80,7 @@ func terminalKey(r *http.Request) string { return r.Header.Get("X-PDV-Terminal")
 func (a *App) cashReport(w http.ResponseWriter,r *http.Request) {
 	if r.Method != http.MethodGet { w.Header().Set("Allow","GET"); http.Error(w,"Método não permitido",405); return }
 	terminalID := strings.TrimSpace(r.URL.Query().Get("terminal_id"))
-	query := `SELECT t.id,t.name,c.id,c.opened_at,c.closed_at,c.status,c.opening_amount_cents,COALESCE(c.closing_amount_cents,0),
+	query := `SELECT t.id,t.name,c.id,c.opened_at,c.closed_at,c.status,COALESCE(c.opening_amount_cents,0),COALESCE(c.closing_amount_cents,0),
 		COALESCE(SUM(CASE WHEN p.method='cash' THEN p.amount_cents ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN p.method='pix' THEN p.amount_cents ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN p.method='debit' THEN p.amount_cents ELSE 0 END),0),

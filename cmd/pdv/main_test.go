@@ -129,6 +129,9 @@ func newCancellationTestApp(t *testing.T) *App {
 	schema, err := assets.ReadFile("web/schema.sql")
 	if err != nil { t.Fatal(err) }
 	if _, err := db.Exec(string(schema)); err != nil { t.Fatal(err) }
+	// Match application startup: migrate legacy cash sessions to Caixa 01
+	// before exercising sale flows that resolve the browser terminal.
+	if err := migrateCashTerminals(db); err != nil { t.Fatal(err) }
 	if _, err := db.Exec("INSERT INTO products(code,name,unit,price_cents,stock,active) VALUES('SKU-1','Produto teste','UN',1000,4,1)"); err != nil { t.Fatal(err) }
 	if _, err := db.Exec("INSERT INTO cash_sessions(terminal_code,opening_amount_cents,status) VALUES('PDV-01',0,'open')"); err != nil { t.Fatal(err) }
 	if _, err := db.Exec("INSERT INTO sales(sale_number,cash_session_id,status,subtotal_cents,total_cents) VALUES('MK-TEST',1,'completed',2000,2000)"); err != nil { t.Fatal(err) }

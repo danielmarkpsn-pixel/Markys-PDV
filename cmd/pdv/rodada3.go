@@ -276,12 +276,17 @@ func (a *App) pixSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		req.Key = strings.TrimSpace(req.Key)
 		req.Name = strings.TrimSpace(req.Name)
 		req.City = strings.TrimSpace(req.City)
-		if len(req.Key) > 77 || strings.ContainsAny(req.Key, " \t\r\n") {
-			http.Error(w, "Chave Pix inválida (máximo 77 caracteres, sem espaços)", 400)
-			return
+		if strings.TrimSpace(req.Key) != "" {
+			normalized, err := normalizePixKey(req.Key)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			req.Key = normalized
+		} else {
+			req.Key = ""
 		}
 		if len([]rune(req.Name)) > 60 || len([]rune(req.City)) > 40 {
 			http.Error(w, "Nome ou cidade acima do limite", 400)
@@ -303,6 +308,86 @@ func (a *App) pixSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Método não permitido", 405)
 	}
+}
+
+// normalizePixKey deixa a chave no formato exato que o Pix (DICT) conhece.
+// Sem isso o banco lê o QR e recusa ("código não existe"): telefone precisa
+// de +55, CPF/CNPJ só dígitos, e-mail minúsculo. Aceita o que o lojista
+// digita: "(92) 98474-9921", "92984749921", "123.456.789-09" etc.
+func normalizePixKey(raw string) (string, error) {
+	key := strings.TrimSpace(raw)
+	if key == "" {
+		return "", errors.New("Chave Pix vazia")
+	}
+	if len(key) > 77 {
+		return "", errors.New("Chave Pix inválida (máximo 77 caracteres)")
+	}
+	// E-mail
+	if strings.Contains(key, "@") {
+		key = strings.ToLower(strings.ReplaceAll(key, " ", ""))
+		parts := strings.Split(key, "@")
+		if len(parts) != 2 || parts[0] == "" || !strings.Contains(parts[1], ".") {
+			return "", errors.New("E-mail da chave Pix inválido — confira e tente de novo")
+		}
+		return key, nil
+	}
+	// Chave aleatória (EVP): UUID
+	if len(key) == 36 && strings.Count(key, "-") == 4 {
+		return strings.ToLower(key), nil
+	}
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, key)
+	onlyDigitsAndPunct := strings.Trim(key, "0123456789+().- /") == ""
+	if !onlyDigitsAndPunct {
+		return "", errors.New("Chave Pix não reconhecida — use CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória")
+	}
+	switch {
+	case len(digits) == 14: // CNPJ
+		return digits, nil
+	case len(digits) == 13 && strings.HasPrefix(digits, "55"): // telefone já com país
+		return "+" + digits, nil
+	case len(digits) == 12 && strings.HasPrefix(digits, "55"):
+		return "+" + digits, nil
+	case len(digits) == 11 && validCPF(digits):
+		return digits, nil
+	case len(digits) == 11 && digits[2] == '9': // celular com DDD, sem +55
+		return "+55" + digits, nil
+	case len(digits) == 10: // fixo com DDD, sem +55
+		return "+55" + digits, nil
+	case len(digits) == 11: // 11 dígitos que não é CPF válido nem celular
+		return "", errors.New("Chave Pix inválida — se for telefone, confira o DDD e o 9; se for CPF, confira os números")
+	default:
+		return "", errors.New("Chave Pix inválida — use CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória")
+	}
+}
+
+func validCPF(d string) bool {
+	if len(d) != 11 {
+		return false
+	}
+	same := true
+	for i := 1; i < 11; i++ {
+		if d[i] != d[0] {
+			same = false
+		}
+	}
+	if same {
+		return false
+	}
+	for _, n := range []int{9, 10} {
+		sum := 0
+		for i := 0; i < n; i++ {
+			sum += int(d[i]-'0') * (n + 1 - i)
+		}
+		if (sum*10)%11%10 != int(d[n]-'0') {
+			return false
+		}
+	}
+	return true
 }
 
 // pixField monta um campo EMV: id(2) + tamanho(2) + valor.
@@ -351,9 +436,14 @@ func crc16CCITT(s string) uint16 {
 // buildPixPayload gera o payload EMV/BR Code estático. amountCents<=0 omite
 // o valor (pagador digita). txid fixo "***" (sem identificador de transação).
 func buildPixPayload(cfg pixSettings, amountCents int64) (string, error) {
-	key := strings.TrimSpace(cfg.Key)
-	if key == "" {
+	if strings.TrimSpace(cfg.Key) == "" {
 		return "", errors.New("Pix não configurado: cadastre a chave Pix nas configurações")
+	}
+	// Normaliza também na geração: configuração salva antes desta correção
+	// (ex.: telefone sem +55) passa a gerar QR válido sem recadastrar.
+	key, err := normalizePixKey(cfg.Key)
+	if err != nil {
+		return "", err
 	}
 	name := pixSanitize(cfg.Name, 25)
 	city := pixSanitize(cfg.City, 15)
@@ -362,6 +452,7 @@ func buildPixPayload(cfg pixSettings, amountCents int64) (string, error) {
 	}
 	merchant := pixField(0, "br.gov.bcb.pix") + pixField(1, key)
 	payload := pixField(0, "01") +
+		pixField(1, "11") + // QR estático reutilizável
 		pixField(26, merchant) +
 		pixField(52, "0000") +
 		pixField(53, "986") // BRL

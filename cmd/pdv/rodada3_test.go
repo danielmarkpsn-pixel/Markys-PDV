@@ -99,7 +99,6 @@ func rodada3JSON(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return out
 }
 
-
 func rodada3AnchorTemp(t *testing.T) {
 	t.Helper()
 	original := licenseAnchorPathOverride

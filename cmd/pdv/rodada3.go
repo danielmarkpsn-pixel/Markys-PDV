@@ -1026,6 +1026,10 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Resolver o operador ANTES de abrir a transação: o banco roda com
+	// MaxOpenConns(1), então consultar a.db (currentUser) com a transação
+	// aberta esperando a única conexão trava para sempre (deadlock).
+	userID := requestUserID(a, r)
 	tx, err := a.db.Begin()
 	if err != nil {
 		http.Error(w, "Não foi possível registrar o pagamento", 500)
@@ -1051,7 +1055,6 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("Pagamento maior que o saldo do fiado (%d centavos)", balance), 409)
 		return
 	}
-	userID := requestUserID(a, r)
 	res, err := tx.Exec(`INSERT INTO credit_payments(customer_id,amount_cents,method,cash_session_id,operator_id) VALUES(?,?,?,?,?)`,
 		req.CustomerID, req.Amount, req.Method, sessionID, nullableUserID(userID))
 	if err != nil {

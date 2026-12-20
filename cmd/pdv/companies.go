@@ -32,9 +32,8 @@ func initCompanies(db *sql.DB) error {
  return nil
 }
 func (a *App) companyAdmin(w http.ResponseWriter,r *http.Request) bool {
- id:=requestUserID(a,r); if id<=0 {http.Error(w,"Sessão necessária",401);return false}
- var role string
- if err:=a.db.QueryRow("SELECT role FROM users WHERE id=? AND active=1",id).Scan(&role);err!=nil||role!="admin"{http.Error(w,"Somente o administrador geral pode gerenciar empresas",403);return false}
+ u:=a.currentUser(r); if u==nil {http.Error(w,"Sessão necessária",401);return false}
+ if !u.GlobalAdmin {http.Error(w,"Somente o administrador master pode gerenciar empresas",403);return false}
  return true
 }
 func (a *App) companies(w http.ResponseWriter,r *http.Request) {
@@ -116,8 +115,8 @@ func (a *App) companyBootstrap(w http.ResponseWriter,r *http.Request) {
  app,err:=a.appForCompany(id);if err!=nil{http.Error(w,err.Error(),400);return}
  var count int;if err:=app.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count);err!=nil{http.Error(w,"Não foi possível verificar usuários da empresa",500);return};if count>0{http.Error(w,"Esta empresa já possui usuários; use a gestão de usuários dela",409);return}
  hash,err:=passwordHash(q.Password);if err!=nil{http.Error(w,err.Error(),400);return}
- res,err:=app.db.Exec("INSERT INTO users(username,password_hash,display_name,role,active) VALUES(?,?,?,'admin',1)",q.Username,hash,q.DisplayName);if err!=nil{http.Error(w,"Não foi possível criar administrador; usuário pode já existir",409);return}
- userID,_:=res.LastInsertId();a.writeAudit(requestUserID(a,r),"company_admin_bootstrapped","company",strconv.FormatInt(id,10),"Administrador inicial criado para empresa")
+ res,err:=app.db.Exec("INSERT INTO users(username,password_hash,display_name,role,active) VALUES(?,?,?,'manager',1)",q.Username,hash,q.DisplayName);if err!=nil{http.Error(w,"Não foi possível criar o gerente; usuário pode já existir",409);return}
+ userID,_:=res.LastInsertId();a.writeAudit(requestUserID(a,r),"company_manager_bootstrapped","company",strconv.FormatInt(id,10),"Gerente inicial criado para empresa")
  jsonOut(w,201,map[string]any{"ok":true,"company_id":id,"username":q.Username,"user_id":userID})
 }
 

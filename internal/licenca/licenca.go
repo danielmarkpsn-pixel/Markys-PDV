@@ -23,15 +23,17 @@ import (
 const ChavePublicaB64 = "0sUqtmJc+UIyY28uXE1xch7yNWmdLLjMsANaRMiQpN4="
 
 const prefixo = "MKPDV-"
+const prefixoSuporte = "MKSUP-"
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // Payload é o conteúdo assinado da chave de ativação.
 type Payload struct {
-	CodigoMaquina string `json:"m"` // código da máquina do cliente (MK-XXXX-XXXX-XXXX)
-	Cliente       string `json:"c"` // nome do cliente
-	EmitidaEm     string `json:"d"` // data de emissão (AAAA-MM-DD)
-	Tipo          string `json:"t"` // "completa" (compra única)
+	CodigoMaquina string `json:"m"`           // código da máquina do cliente (MK-XXXX-XXXX-XXXX)
+	Cliente       string `json:"c"`           // nome do cliente
+	EmitidaEm     string `json:"d"`           // data de emissão (AAAA-MM-DD)
+	Tipo          string `json:"t"`           // "completa" (compra única) ou "suporte"
+	Validade      string `json:"v,omitempty"` // só suporte: expiração RFC3339
 }
 
 // CodigoMaquina deriva um código curto e legível da impressão digital da
@@ -58,6 +60,10 @@ func NormalizarCodigo(codigo string) string {
 // GerarChave assina o payload com a chave privada e devolve a chave de
 // ativação em formato colável, agrupado: MKPDV-XXXX-XXXX-...
 func GerarChave(privada ed25519.PrivateKey, p Payload) (string, error) {
+	return gerarAssinado(privada, p, prefixo)
+}
+
+func gerarAssinado(privada ed25519.PrivateKey, p Payload, prefixo string) (string, error) {
 	if len(privada) != ed25519.PrivateKeySize {
 		return "", errors.New("chave privada inválida")
 	}
@@ -92,6 +98,17 @@ func GerarChave(privada ed25519.PrivateKey, p Payload) (string, error) {
 // ValidarChave confere a assinatura e o código da máquina, 100% offline.
 // Devolve mensagens claras em português para mostrar ao cliente.
 func ValidarChave(publica ed25519.PublicKey, chave, codigoMaquina string) (Payload, error) {
+	p, err := validarAssinado(publica, chave, codigoMaquina, prefixo)
+	if err != nil {
+		return p, err
+	}
+	if p.Tipo != "completa" {
+		return p, errors.New("Tipo de licença não reconhecido. Peça uma nova chave ao suporte MarKys.")
+	}
+	return p, nil
+}
+
+func validarAssinado(publica ed25519.PublicKey, chave, codigoMaquina, prefixo string) (Payload, error) {
 	var p Payload
 	limpa := strings.ToUpper(strings.TrimSpace(chave))
 	limpa = strings.ReplaceAll(limpa, " ", "")
@@ -115,8 +132,40 @@ func ValidarChave(publica ed25519.PublicKey, chave, codigoMaquina string) (Paylo
 	if NormalizarCodigo(p.CodigoMaquina) != NormalizarCodigo(codigoMaquina) {
 		return p, fmt.Errorf("Esta chave foi gerada para outro computador (código %s). Envie o código desta máquina (%s) para receber a chave certa.", p.CodigoMaquina, NormalizarCodigo(codigoMaquina))
 	}
-	if p.Tipo != "completa" {
-		return p, errors.New("Tipo de licença não reconhecido. Peça uma nova chave ao suporte MarKys.")
+	return p, nil
+}
+
+// GerarCodigoSuporte assina um código de suporte (MKSUP-...): autoriza criar
+// ou promover o administrador master numa instalação específica, por tempo
+// curto (o gerador limita a 24h). Mesma chave privada da licença; sem ela,
+// ninguém cria master. Não existe senha universal.
+func GerarCodigoSuporte(privada ed25519.PrivateKey, codigoMaquina string, validade time.Time) (string, error) {
+	return gerarAssinado(privada, Payload{
+		CodigoMaquina: codigoMaquina,
+		Tipo:          "suporte",
+		EmitidaEm:     time.Now().UTC().Format(time.RFC3339),
+		Validade:      validade.UTC().Format(time.RFC3339),
+	}, prefixoSuporte)
+}
+
+// ValidarCodigoSuporte confere assinatura, máquina, tipo e validade.
+func ValidarCodigoSuporte(publica ed25519.PublicKey, codigo, codigoMaquina string, agora time.Time) (Payload, error) {
+	p, err := validarAssinado(publica, codigo, codigoMaquina, prefixoSuporte)
+	if err != nil {
+		return p, err
+	}
+	if p.Tipo != "suporte" {
+		return p, errors.New("Este código não é um código de suporte. Peça um novo ao suporte MarKys.")
+	}
+	validade, err := time.Parse(time.RFC3339, p.Validade)
+	if err != nil {
+		return p, errors.New("Código de suporte inválido. Peça um novo ao suporte MarKys.")
+	}
+	if !agora.Before(validade) {
+		return p, errors.New("Código de suporte expirado. Peça um novo ao suporte MarKys (vale por até 24 horas).")
+	}
+	if validade.After(agora.Add(48 * time.Hour)) {
+		return p, errors.New("Código de suporte com validade longa demais. Peça um novo ao suporte MarKys.")
 	}
 	return p, nil
 }

@@ -16,6 +16,7 @@ type cashRequest struct {
 }
 
 func (a *App) cash(w http.ResponseWriter, r *http.Request) {
+	if err:=ensureRodada3Tables(a.db);err!=nil { http.Error(w,"Não foi possível preparar o caixa",500); return }
 	userID:=requestUserID(a,r)
 	terminalID,terminalName,err:=resolveCashTerminal(a.db,terminalKey(r))
 	if err!=nil { http.Error(w,err.Error(),400); return }
@@ -28,7 +29,9 @@ func (a *App) cash(w http.ResponseWriter, r *http.Request) {
 		if err!=nil { http.Error(w,"Erro ao consultar caixa",500); return }
 		totals,err:=cashPaymentTotals(a.db,id)
 		if err!=nil { http.Error(w,"Erro ao calcular pagamentos do caixa",500); return }
-		jsonOut(w,200,map[string]any{"open":true,"id":id,"terminal_id":terminalID,"terminal_code":terminal,"opened_at":openedAt,"operator_name":operatorName,"opening_amount_cents":opening,"cash_received_cents":totals["cash"],"pix_received_cents":totals["pix"],"debit_received_cents":totals["debit"],"credit_received_cents":totals["credit"],"voucher_received_cents":totals["voucher"],"total_sales_received_cents":totals["cash"]+totals["pix"]+totals["debit"]+totals["credit"]+totals["voucher"],"expected_cash_cents":opening+totals["cash"]})
+		sangria,reforco,creditCash,err:=cashMovementTotals(a.db,id)
+		if err!=nil { http.Error(w,"Erro ao calcular sangrias/reforços do caixa",500); return }
+		jsonOut(w,200,map[string]any{"open":true,"id":id,"terminal_id":terminalID,"terminal_code":terminal,"opened_at":openedAt,"operator_name":operatorName,"opening_amount_cents":opening,"cash_received_cents":totals["cash"],"pix_received_cents":totals["pix"],"debit_received_cents":totals["debit"],"credit_received_cents":totals["credit"],"voucher_received_cents":totals["voucher"],"sangria_cents":sangria,"reforco_cents":reforco,"credit_cash_received_cents":creditCash,"total_sales_received_cents":totals["cash"]+totals["pix"]+totals["debit"]+totals["credit"]+totals["voucher"],"expected_cash_cents":opening+totals["cash"]+reforco-sangria+creditCash})
 	case http.MethodPost:
 		r.Body=http.MaxBytesReader(w,r.Body,1<<20)
 		var req cashRequest
@@ -59,12 +62,19 @@ func (a *App) cash(w http.ResponseWriter, r *http.Request) {
 			if err!=nil { http.Error(w,"Erro ao consultar caixa",500); return }
 			totals,err:=cashPaymentTotals(tx,id)
 			if err!=nil { http.Error(w,"Erro ao calcular pagamentos do caixa",500); return }
-			expected:=opening+totals["cash"]
+			sangria,reforco,creditCash,err:=cashMovementTotals(tx,id)
+			if err!=nil { http.Error(w,"Erro ao calcular sangrias/reforços do caixa",500); return }
+			expected:=opening+totals["cash"]+reforco-sangria+creditCash
 			_,err=tx.Exec(`UPDATE cash_sessions SET closing_amount_cents=?,closed_by=?,closed_at=CURRENT_TIMESTAMP,status='closed' WHERE id=? AND terminal_id=? AND status='open'`,req.Amount,nullableUserID(userID),id,terminalID)
 			if err!=nil { http.Error(w,"Não foi possível fechar caixa",500); return }
 			if err=tx.Commit();err!=nil { http.Error(w,"Erro ao confirmar fechamento",500); return }
-			a.writeAudit(userID,"cash_closed","cash_session",strconv.FormatInt(id,10),fmt.Sprintf("%s fechado: esperado %d, contado %d, diferença %d centavos",terminalName,expected,req.Amount,req.Amount-expected))
-			jsonOut(w,200,map[string]any{"open":false,"id":id,"terminal_id":terminalID,"terminal_code":terminalName,"opening_amount_cents":opening,"cash_received_cents":totals["cash"],"pix_received_cents":totals["pix"],"debit_received_cents":totals["debit"],"credit_received_cents":totals["credit"],"voucher_received_cents":totals["voucher"],"total_sales_received_cents":totals["cash"]+totals["pix"]+totals["debit"]+totals["credit"]+totals["voucher"],"expected_cash_cents":expected,"counted_cash_cents":req.Amount,"difference_cents":req.Amount-expected})
+			a.writeAudit(userID,"cash_closed","cash_session",strconv.FormatInt(id,10),fmt.Sprintf("%s fechado: esperado %d, contado %d, diferença %d centavos (sangrias %d, reforços %d, fiado em dinheiro %d)",terminalName,expected,req.Amount,req.Amount-expected,sangria,reforco,creditCash))
+			// Backup automático ao fechar: falha NÃO trava o fechamento;
+			// fica registrada em /api/backup/status (last_error) e aqui.
+			backupPath,_,backupErr:=a.runBackup()
+			backupError:=""
+			if backupErr!=nil { backupError=backupErr.Error() }
+			jsonOut(w,200,map[string]any{"open":false,"id":id,"terminal_id":terminalID,"terminal_code":terminalName,"opening_amount_cents":opening,"cash_received_cents":totals["cash"],"pix_received_cents":totals["pix"],"debit_received_cents":totals["debit"],"credit_received_cents":totals["credit"],"voucher_received_cents":totals["voucher"],"sangria_cents":sangria,"reforco_cents":reforco,"credit_cash_received_cents":creditCash,"total_sales_received_cents":totals["cash"]+totals["pix"]+totals["debit"]+totals["credit"]+totals["voucher"],"expected_cash_cents":expected,"counted_cash_cents":req.Amount,"difference_cents":req.Amount-expected,"backup_path":backupPath,"backup_error":backupError})
 		default: http.Error(w,"Ação inválida",400)
 		}
 	default:

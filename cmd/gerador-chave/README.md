@@ -23,6 +23,21 @@ do repositório e nunca é enviado a ninguém.
 A chave só funciona no computador daquele código. Se o cliente trocar de
 computador, ele te manda o código novo e você gera outra chave.
 
+## Código de suporte (criar/promover o master)
+
+O primeiro acesso do cliente cria só o **gerente** da loja. Administrador
+master só existe com código de suporte assinado por você, válido por até
+24 horas e só na máquina daquele código:
+
+```
+gerador-chave -chave-privada chave-privada-licenca.txt -suporte -maquina MK-AB12-CD34-EF56
+```
+
+Imprime um código `MKSUP-...`. O cliente cola na tela de suporte
+(`POST /api/auth/support-master` com código, nome e senha nova) e o master
+é criado/promovido naquela instalação. O código é de uso único. Não existe
+senha universal.
+
 ## Compilar
 
 ```

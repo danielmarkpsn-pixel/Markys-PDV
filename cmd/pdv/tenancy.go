@@ -79,6 +79,10 @@ func (a *App) appForCompany(companyID int64) (*App, error) {
 		tenantDBCache.Unlock()
 		return nil, errors.New("Não foi possível preparar o cadastro de equipamentos")
 	}
+	if err := ensureRodada3Tables(db); err != nil {
+		tenantDBCache.Unlock()
+		return nil, errors.New("Não foi possível preparar os recursos da rodada 3")
+	}
 	tenantDBCache.Unlock()
 	return &App{db:db, dbPath:path, masterDB:master, companyID:companyID}, nil
 }
@@ -125,7 +129,7 @@ func (a *App) companyBranding(w http.ResponseWriter, r *http.Request) {
 
 func isMasterRoute(path string) bool {
 	switch path {
-	case "/api/health","/api/auth/companies","/api/auth/status","/api/auth/setup","/api/auth/login","/api/auth/recover-admin","/api/auth/logout","/api/admin/companies","/api/admin/companies/status","/api/admin/companies/branding","/api/admin/companies/bootstrap","/api/admin/machine/release","/api/license/status","/api/license/activate":
+	case "/api/health","/api/auth/companies","/api/auth/status","/api/auth/setup","/api/auth/login","/api/auth/recover-admin","/api/auth/logout","/api/admin/companies","/api/admin/companies/status","/api/admin/companies/branding","/api/admin/companies/bootstrap","/api/admin/machine/release","/api/auth/support-master","/api/license/status","/api/license/activate":
 		return true
 	default:
 		return false
@@ -134,13 +138,13 @@ func isMasterRoute(path string) bool {
 
 func (a *App) rootHandler(master http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
-		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/admin/machine/release" && r.URL.Path!="/api/license/status" && r.URL.Path!="/api/license/activate" && a.machineBlocked() {
+		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/auth/setup" && r.URL.Path!="/api/auth/support-master" && r.URL.Path!="/api/admin/machine/release" && r.URL.Path!="/api/license/status" && r.URL.Path!="/api/license/activate" && a.machineBlocked() {
 			http.Error(w,"Esta instalação está registrada em outra máquina. Contate o suporte MARKYS para liberar o uso neste computador.",http.StatusLocked)
 			return
 		}
 		// Teste grátis vencido sem ativação: bloqueia o uso, mas mantém
 		// status/ativação da licença e login acessíveis.
-		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/license/status" && r.URL.Path!="/api/license/activate" && a.licenseBlocked() {
+		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/auth/setup" && r.URL.Path!="/api/auth/support-master" && r.URL.Path!="/api/license/status" && r.URL.Path!="/api/license/activate" && a.licenseBlocked() {
 			http.Error(w,"O período de teste terminou. Ative o MarKys PDV com sua chave para continuar usando.",http.StatusLocked)
 			return
 		}
@@ -186,6 +190,16 @@ func (a *App) serveTenant(w http.ResponseWriter,r *http.Request) {
 	mux.HandleFunc("/api/sales",app.sales)
 	mux.HandleFunc("/api/quotes",app.quotes)
 	mux.HandleFunc("/api/cash",app.cash)
+	mux.HandleFunc("/api/products/search",app.productSearch)
+	mux.HandleFunc("/api/settings/pix",app.pixSettingsHandler)
+	mux.HandleFunc("/api/pix/payload",app.pixPayload)
+	mux.HandleFunc("/api/backup/run",app.backupRun)
+	mux.HandleFunc("/api/backup/status",app.backupStatus)
+	mux.HandleFunc("/api/backup/config",app.backupConfigHandler)
+	mux.HandleFunc("/api/cash/movements",app.cashMovements)
+	mux.HandleFunc("/api/reports/day",app.reportDay)
+	mux.HandleFunc("/api/credit",app.credit)
+	mux.HandleFunc("/api/credit/payments",app.creditPayments)
 	app.authMiddleware(mux).ServeHTTP(w,r)
 }
 

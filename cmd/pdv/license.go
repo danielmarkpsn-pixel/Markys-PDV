@@ -46,9 +46,21 @@ func ensureLicenseTable(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	// Bancos criados antes do relógio monotônico: adiciona a coluna.
-	// Erro de coluna duplicada é esperado nas execuções seguintes.
-	_, _ = db.Exec(`ALTER TABLE license_state ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''`)
+	// Bancos já existentes podem ter a license_state antiga do schema.sql
+	// (license_key_id/license_payload/...), criada antes da ativação: o
+	// CREATE IF NOT EXISTS acima não altera tabela existente, então as
+	// colunas novas precisam entrar por ALTER. Erro de coluna duplicada é
+	// esperado nas execuções seguintes.
+	for _, column := range []string{
+		`trial_started_at TEXT NOT NULL DEFAULT ''`,
+		`activated_key TEXT NOT NULL DEFAULT ''`,
+		`customer_name TEXT NOT NULL DEFAULT ''`,
+		`activated_at TEXT NOT NULL DEFAULT ''`,
+		`legacy INTEGER NOT NULL DEFAULT 0`,
+		`last_seen_at TEXT NOT NULL DEFAULT ''`,
+	} {
+		_, _ = db.Exec(`ALTER TABLE license_state ADD COLUMN ` + column)
+	}
 	return nil
 }
 
@@ -99,6 +111,12 @@ func ensureLicenseState(db *sql.DB, now time.Time) (licenseState, error) {
 		return st, err
 	} else {
 		st.TrialStartedAt, _ = time.Parse("2006-01-02 15:04:05", trialStarted)
+		if st.TrialStartedAt.IsZero() {
+			// Linha herdada da tabela antiga (sem início de teste):
+			// o teste começa agora, não vencido desde o ano 1. Se houver
+			// âncora, a combinação abaixo ainda puxa para a data dela.
+			st.TrialStartedAt = now
+		}
 		st.LastSeenAt, _ = time.Parse("2006-01-02 15:04:05", lastSeen)
 		st.ActivatedKey = activatedKey
 		st.CustomerName = customerName

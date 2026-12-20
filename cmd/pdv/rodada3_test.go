@@ -137,7 +137,7 @@ func TestPixPayloadCRCAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "00020126410014br.gov.bcb.pix0119loja@exemplo.com.br5204000053039865406123.455802BR5912LOJA EXEMPLO6006MANAUS62070503***6304CD2F"
+	want := "00020101021126410014br.gov.bcb.pix0119loja@exemplo.com.br5204000053039865406123.455802BR5912LOJA EXEMPLO6006MANAUS62070503***63042B96"
 	if payload != want {
 		t.Fatalf("payload Pix:\n got %s\nwant %s", payload, want)
 	}
@@ -163,6 +163,49 @@ func TestPixPayloadCRCAndSettings(t *testing.T) {
 		`{"pix_key":"outra@exemplo.com","pix_name":"X","pix_city":"Y"}`, cashier)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("operador alterando Pix deveria ser 403, veio %d", rec.Code)
+	}
+}
+
+// Regressão do defeito real (2026-12-20): banco lia o QR e recusava
+// ("código não existe") porque a chave telefone estava sem +55.
+func TestNormalizePixKeyAndLongName(t *testing.T) {
+	cases := map[string]string{
+		"92984749921":                          "+5592984749921",
+		"(92) 98474-9921":                      "+5592984749921",
+		"+55 92 98474-9921":                    "+5592984749921",
+		"5592984749921":                        "+5592984749921",
+		"9232321010":                           "+559232321010",
+		"529.982.247-25":                       "52998224725", // CPF válido
+		"11.222.333/0001-81":                   "11222333000181",
+		"Loja@Exemplo.com.br":                  "loja@exemplo.com.br",
+		"123E4567-E89B-12D3-A456-426614174000": "123e4567-e89b-12d3-a456-426614174000",
+	}
+	for in, want := range cases {
+		got, err := normalizePixKey(in)
+		if err != nil || got != want {
+			t.Fatalf("normalizePixKey(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"123", "abcdefghij", "loja@", "11111111111"} {
+		if _, err := normalizePixKey(bad); err == nil {
+			t.Fatalf("normalizePixKey(%q) deveria recusar", bad)
+		}
+	}
+	// Nome de 32 caracteres trunca em 25; chave antiga sem +55 já sai corrigida.
+	payload, err := buildPixPayload(pixSettings{
+		Key: "92984749921", Name: "Antonio Daniel Mesquita Marques", City: "Manaus",
+	}, 1099)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, frag := range []string{"0114+5592984749921", "540510.99", "5925ANTONIO DANIEL MESQUITA M", "6006MANAUS"} {
+		if !strings.Contains(payload, frag) {
+			t.Fatalf("payload sem %q: %s", frag, payload)
+		}
+	}
+	body, sum := payload[:len(payload)-4], payload[len(payload)-4:]
+	if fmt.Sprintf("%04X", crc16CCITT(body)) != sum {
+		t.Fatalf("CRC não confere: %s", payload)
 	}
 }
 

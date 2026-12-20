@@ -1620,3 +1620,84 @@ header .sidebar-brand-name,header .brand-name,header h1{color:#fff!important}
 })();
 </script>
 
+<style>
+/* Licença: tela de ativação + aviso de teste (camada final) */
+#licenseOverlay{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;background:radial-gradient(1200px 700px at 50% 20%,#16305c,#081426 70%);font-family:Georgia,'Times New Roman',serif;padding:20px}
+#licenseOverlay.open{display:flex}
+.license-card{background:linear-gradient(160deg,#fdfaf2,#f4ecd9);border:2px solid #c9a227;border-radius:26px;max-width:520px;width:100%;padding:34px 36px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.55);color:#0a1a33}
+.license-card img{width:150px;height:150px;object-fit:contain;border-radius:20px;background:#fff}
+.license-card h1{font-size:28px;margin:14px 0 6px;color:#0a1a33}
+.license-card p{font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#33415c;margin:8px 0}
+.license-code{font-family:'Courier New',monospace;font-size:26px;font-weight:bold;letter-spacing:2px;background:#0a1a33;color:#e8c766;border:1px solid #c9a227;border-radius:14px;padding:14px 10px;margin:14px 0 8px}
+.license-card button{font-family:Arial,sans-serif;cursor:pointer;border-radius:14px;border:1px solid #c9a227;padding:12px 22px;font-size:15px;font-weight:bold}
+#licenseCopyBtn{background:#fff;color:#0a1a33}
+#licenseKeyInput{width:100%;box-sizing:border-box;margin:16px 0 10px;padding:14px;border:2px solid #c9a227;border-radius:14px;font-family:'Courier New',monospace;font-size:13px;background:#fff;color:#0a1a33;resize:vertical;min-height:74px}
+#licenseActivateBtn{background:linear-gradient(160deg,#16305c,#0a1a33);color:#e8c766;width:100%;font-size:17px;padding:15px}
+#licenseMsg{font-family:Arial,sans-serif;font-size:14px;min-height:20px;margin-top:10px}
+#licenseMsg.error{color:#b3261e}#licenseMsg.ok{color:#1e7d32}
+.license-policy{margin-top:16px;padding-top:14px;border-top:1px solid #c9a227}
+.license-card p.license-policy{font-size:13px;color:#5a4a1f;margin:16px 0 0}
+#licenseBanner{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:99980;display:none;align-items:center;gap:14px;background:linear-gradient(160deg,#16305c,#0a1a33);color:#f4ecd9;border:1px solid #c9a227;border-radius:18px;padding:12px 20px;font-family:Arial,sans-serif;font-size:14px;box-shadow:0 16px 44px rgba(0,0,0,.45)}
+#licenseBanner.open{display:flex}
+#licenseBanner b{color:#e8c766}
+#licenseBanner button{background:#c9a227;color:#0a1a33;border:0;border-radius:12px;padding:9px 16px;font-weight:bold;cursor:pointer;font-family:Arial,sans-serif}
+</style>
+<script>
+(function(){
+  var overlay=document.createElement('div');overlay.id='licenseOverlay';
+  overlay.innerHTML='<div class="license-card">'
+    +'<img src="/logo.png" alt="MarKys PDV">'
+    +'<h1 id="licenseTitle">Ative seu MarKys PDV</h1>'
+    +'<p id="licenseIntro">Seu período de teste terminou. Para continuar usando, envie o código desta máquina no WhatsApp <b>(92) 98474-9921</b> e receba sua chave de ativação. É compra única, sem mensalidade.</p>'
+    +'<div class="license-code" id="licenseMachineCode">MK-····-····-····</div>'
+    +'<button type="button" id="licenseCopyBtn">Copiar código da máquina</button>'
+    +'<textarea id="licenseKeyInput" placeholder="Cole aqui a chave de ativação (começa com MKPDV-)"></textarea>'
+    +'<button type="button" id="licenseActivateBtn">Ativar agora</button>'
+    +'<div id="licenseMsg"></div>'
+    +'<p class="license-policy"><b>Licença válida para 1 computador</b> — 1 PC, 1 sistema, 1 ativação. Formatou este PC? A mesma chave volta a funcionar. Trocou de computador? Cliente MarKys PDV tem nova ativação pela <b>metade do valor</b> — chama no WhatsApp <b>(92) 98474-9921</b>.</p>'
+    +'</div>';
+  var banner=document.createElement('div');banner.id='licenseBanner';
+  banner.innerHTML='<span id="licenseBannerText"></span><button type="button" id="licenseBannerBtn">Ativar agora</button>';
+  function mount(){document.body.appendChild(overlay);document.body.appendChild(banner);wire();}
+  var status=null;
+  function showOverlay(){overlay.classList.add('open');banner.classList.remove('open');}
+  function hideOverlay(){overlay.classList.remove('open');}
+  function render(){
+    if(!status)return;
+    document.getElementById('licenseMachineCode').textContent=status.machine_code||'';
+    if(status.status==='vencida'){
+      document.getElementById('licenseTitle').textContent='Ative seu MarKys PDV';
+      showOverlay();
+    }else if(status.status==='teste'){
+      var d=status.days_remaining;
+      document.getElementById('licenseBannerText').innerHTML='Teste grátis: <b>'+d+(d===1?' dia restante':' dias restantes')+'</b>. Ative para não parar.';
+      banner.classList.add('open');
+      document.getElementById('licenseTitle').textContent='Ativar antes de vencer';
+      document.getElementById('licenseIntro').innerHTML='Envie o código desta máquina no WhatsApp <b>(92) 98474-9921</b> e receba sua chave de ativação. É compra única, sem mensalidade.';
+    }else{
+      hideOverlay();banner.classList.remove('open');
+    }
+  }
+  function refresh(){
+    fetch('/api/license/status').then(function(r){return r.json()}).then(function(s){status=s;render();}).catch(function(){});
+  }
+  function wire(){
+    document.getElementById('licenseCopyBtn').addEventListener('click',function(){
+      var code=document.getElementById('licenseMachineCode').textContent;
+      var done=function(){var m=document.getElementById('licenseMsg');m.className='ok';m.textContent='Código copiado. Envie no WhatsApp (92) 98474-9921.';};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(done).catch(done);}else{done();}
+    });
+    document.getElementById('licenseBannerBtn').addEventListener('click',showOverlay);
+    document.getElementById('licenseActivateBtn').addEventListener('click',function(){
+      var key=document.getElementById('licenseKeyInput').value.trim();
+      var m=document.getElementById('licenseMsg');m.className='';m.textContent='Conferindo a chave...';
+      fetch('/api/license/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key})})
+        .then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t.trim()||'Não foi possível ativar.');return JSON.parse(t);});})
+        .then(function(){m.className='ok';m.textContent='Sistema ativado. Obrigado pela compra!';setTimeout(function(){hideOverlay();refresh();location.reload();},1200);})
+        .catch(function(e){m.className='error';m.textContent=e.message;});
+    });
+    refresh();setInterval(refresh,60000);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
+</script>

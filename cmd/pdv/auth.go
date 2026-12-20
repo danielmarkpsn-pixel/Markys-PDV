@@ -243,7 +243,7 @@ func decodeJSON(w http.ResponseWriter,r *http.Request,v any)bool{r.Body=http.Max
 func (a *App) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		p:=r.URL.Path
-		if !strings.HasPrefix(p,"/api/")||p=="/api/health"||p=="/api/auth/status"||p=="/api/auth/companies"||p=="/api/auth/setup"||p=="/api/auth/login"||p=="/api/auth/recover-admin"||p=="/api/auth/logout"||p=="/api/auth/manager-verify"{next.ServeHTTP(w,r);return}
+		if !strings.HasPrefix(p,"/api/")||p=="/api/health"||p=="/api/auth/status"||p=="/api/auth/companies"||p=="/api/auth/setup"||p=="/api/auth/login"||p=="/api/auth/recover-admin"||p=="/api/auth/logout"||p=="/api/auth/manager-verify"||p=="/api/license/status"||p=="/api/license/activate"{next.ServeHTTP(w,r);return}
 		u:=a.currentUser(r);if u==nil{http.Error(w,"Autenticação necessária",http.StatusUnauthorized);return}
 		if p=="/api/company/branding"&&r.Method==http.MethodGet{next.ServeHTTP(w,r);return}
 		if strings.HasPrefix(p,"/api/admin/")||p=="/api/users"||strings.HasPrefix(p,"/api/users/"){if u.Role!="admin"{http.Error(w,"Acesso negado",403);return};next.ServeHTTP(w,r);return}

@@ -106,6 +106,8 @@ func runServer() {
 	mux.HandleFunc("/api/admin/companies/bootstrap", a.companyBootstrap)
 	mux.HandleFunc("/api/admin/equipment", a.equipment)
 	mux.HandleFunc("/api/admin/machine/release", a.machineRelease)
+	mux.HandleFunc("/api/license/status", a.licenseStatus)
+	mux.HandleFunc("/api/license/activate", a.licenseActivate)
 	mux.Handle("/", http.FileServer(http.FS(webRoot)))
 	srv := &http.Server{Addr: env("PDV_ADDR", "0.0.0.0:2222"), Handler: headers(a.rootHandler(mux)), ReadHeaderTimeout: 5*time.Second}
 	startLocalDiscovery(2222)

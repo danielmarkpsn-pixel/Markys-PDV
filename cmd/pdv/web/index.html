@@ -507,22 +507,133 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
  <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Terminal</th><th>Sessão</th><th>Data de abertura</th><th>Status</th><th>Dinheiro</th><th>PIX</th><th>Cartões/vale</th><th>Total vendas</th></tr></thead><tbody id="adminCashRows"><tr><td colspan="8">Carregando relatório…</td></tr></tbody></table></div>
 </div></section>
 <section id="view-sale" class="app-view" hidden>
-<div class="pos-heading"><div class="pos-heading-brand"><img class="pos-brand-logo" src="/logo.png" alt="" onerror="this.hidden=true"><div><h2>MARKYS PDV</h2><small id="posCashStatus" aria-live="polite" hidden>Verificando situação do caixa…</small></div></div><div class="pos-heading-actions"><button type="button" id="openNewSaleCustomer" class="new-sale-customer-button"><span aria-hidden="true">＋</span> Novo Cliente</button><span class="live-indicator"><span></span> CAIXA LOCAL</span><button type="button" id="posReturnButton" class="secondary" hidden>Voltar ao menu</button><button type="button" id="posLogoutButton" class="secondary" hidden>Sair</button></div></div>
-<div class="pos-layout">
+<div class="pos-heading"><div class="pos-heading-brand"><img class="pos-brand-logo" src="/logo.png" alt="" onerror="this.hidden=true"><div><h2>MARKYS PDV</h2><small id="posCashStatus" aria-live="polite" hidden>Verificando situação do caixa…</small></div></div><div class="pos-heading-actions"><button type="button" id="posReturnButton" class="secondary">Voltar ao menu</button><button type="button" id="posLogoutButton" class="secondary" hidden>Sair</button></div></div>
+<div class="pos-layout pos-classic">
 <div class="pos-controls">
-<div class="pos-card"><div class="pos-card-title"><span class="pos-step">01</span><div><h3>Item e quantidade</h3></div></div>
-<form id="addItem" class="pos-add-form"><label>ITEM / CÓDIGO<input name="code" id="scanCode" placeholder="Código de barras ou SKU" autocomplete="off" aria-describedby="scanHelp" required></label><label>QUANTIDADE<input name="qty" type="number" min="0.001" step="0.001" value="1" required></label><button>＋ Adicionar</button></form>
-<div class="pos-selected"><div><span>ITEM SELECIONADO</span><strong id="saleProductName">Aguardando item</strong><small id="saleProductCode">Bipe o código ou digite o SKU.</small></div><div class="pos-price"><span>VALOR UNITÁRIO</span><strong id="saleProductPrice">R$ 0,00</strong></div><span id="saleProductStock" class="stock-chip cash-available">Verificando caixa…</span></div></div>
-<div class="pos-card"><div class="pos-card-title"><span class="pos-step">02</span><div><h3>Forma de pagamento</h3></div></div>
-<div class="sale-customer-picker"><button type="button" id="openSaleCustomer" class="secondary">＋ Selecionar cliente <span id="selectedSaleCustomer">Consumidor não identificado</span></button><select id="saleCustomer" aria-label="Cliente selecionado" hidden><option value="0">Consumidor não identificado</option></select></div><div class="pos-payment-grid"><label class="field-label">PAGAMENTO<select id="payment"><option value="cash">Dinheiro</option><option value="pix">PIX</option><option value="debit">Cartão de débito</option><option value="credit">Cartão de crédito</option><option value="voucher">Vale</option></select></label><label class="field-label">DESCONTO (R$)<input id="discount" type="number" min="0" step="0.01" value="0"></label></div><div id="cashTenderWrap" class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px"><label class="field-label">VALOR RECEBIDO EM DINHEIRO (R$)<input id="cashTendered" type="number" min="0" step="0.01" placeholder="Valor entregue"></label><div class="field-label">TROCO A DEVOLVER<strong id="cashChange" style="display:block;color:#000;font-size:20px;margin-top:8px">R$ 0,00</strong></div></div>
-<label class="pos-check"><input id="splitPayment" type="checkbox"> Dividir em duas formas de pagamento</label>
-<div id="splitFields" hidden class="pos-split"><label class="field-label">SEGUNDA FORMA<select id="payment2"><option value="pix">PIX</option><option value="cash">Dinheiro</option><option value="debit">Cartão de débito</option><option value="credit">Cartão de crédito</option><option value="voucher">Vale</option></select></label><label class="field-label">VALOR DA SEGUNDA FORMA<input id="payment2Amount" type="number" min="0" step="0.01" value="0"></label></div>
-<div class="print-format-row"><label for="printFormat">IMPRIMIR AO FINALIZAR</label><select id="printFormat"><option value="none">Não imprimir automaticamente</option><option value="thermal">Impressora térmica (80 mm)</option><option value="a4">Impressora A4</option></select></div>
-<div class="pos-action-row"><button id="finishSale" class="checkout-primary" disabled>✓ Finalizar venda</button><small class="pos-shortcut-hint">Atalho do teclado: <kbd>F8</kbd></small><button id="clearCart" type="button" class="secondary">Limpar venda</button></div></div>
+<div class="pos-card pos-entry">
+<form id="addItem" class="pos-entry-form">
+<label class="pos-field">CÓDIGO DO ITEM<input name="code" id="scanCode" placeholder="Bipe ou digite o código" autocomplete="off" required></label>
+<div class="pos-entry-row">
+<label class="pos-field pos-qty">QUANTIDADE<input name="qty" type="number" min="0.001" step="0.001" value="1" required></label>
+<div class="pos-field pos-unit"><span>VALOR UNITÁRIO</span><strong id="saleProductPrice">R$ 0,00</strong></div>
 </div>
-<aside class="receipt-card"><div class="receipt-brand"><div class="receipt-mark">M</div><div><strong>MARKYS PDV</strong><span>GESTÃO COMERCIAL</span></div><span class="receipt-copy">PRÉ-VISUALIZAÇÃO</span></div><div class="receipt-rule"></div><div class="receipt-meta"><span>NOTA DE VENDA</span><span id="receiptDate">--/-- --:--</span></div>
+<div class="pos-selected"><strong id="saleProductName">Aguardando item</strong><small id="saleProductCode">Bipe o código ou digite o SKU.</small><span id="saleProductStock" class="stock-chip cash-available">Verificando caixa…</span></div>
+<button class="pos-add-button">＋ Adicionar item</button>
+</form>
+<button type="button" id="openPayment" class="pos-finish-button">FINALIZAR VENDA <kbd>F7</kbd></button>
+<div class="pos-entry-tools"><button type="button" id="clearCart" class="pos-clear-button">Limpar venda</button><span>F3 código · F5 cancelar item</span></div>
+<p id="saleMessage" role="status"></p>
+</div>
+</div>
+<aside class="receipt-card">
+<div class="receipt-brand"><div class="receipt-mark">M</div><div><strong>MARKYS PDV</strong><span>NOTA DE VENDA</span></div><span id="receiptDate">--/-- --:--</span></div>
 <div class="receipt-table-wrap"><table class="receipt-table"><thead><tr><th>ITEM / DESCRIÇÃO</th><th>QTD</th><th>UNIT.</th><th>TOTAL</th><th></th></tr></thead><tbody id="cartRows"><tr><td colspan="5" class="receipt-empty">Adicione itens para montar a nota.</td></tr></tbody></table></div>
-<div class="receipt-summary"><div><span>Quantidade de itens</span><strong id="cartCount">0</strong></div><div><span>Subtotal</span><strong id="subtotal">R$ 0,00</strong></div><div><span>Desconto</span><strong id="discountView">R$ 0,00</strong></div><div class="receipt-grand"><span>TOTAL A PAGAR</span><strong id="total">R$ 0,00</strong></div><div class="receipt-method"><span>Pagamento</span><strong id="receiptPayment">Dinheiro</strong></div><div class="receipt-method"><span>Cliente</span><strong id="receiptCustomer">Consumidor não identificado</strong></div><div id="receiptCustomerDetails" class="receipt-customer-details"></div></div><div class="receipt-rule dotted"></div><p class="receipt-thanks">Obrigado pela preferência!</p><p class="receipt-note">Documento de conferência · Não é documento fiscal.</p><p id="saleMessage" role="status"></p></aside></div><div id="customerPicker" class="customer-picker-overlay" hidden><section class="customer-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="customerPickerTitle"><div class="panel-heading"><div><h3 id="customerPickerTitle">Selecionar cliente</h3><p class="muted">Pesquise por nome, CPF/CNPJ ou telefone.</p></div><button type="button" id="closeCustomerPicker" class="secondary customer-picker-close" aria-label="Fechar pesquisa">×</button></div><input id="customerSearch" type="search" placeholder="Digite para pesquisar…" autocomplete="off"><div id="customerPickerResults" class="customer-picker-results"><button type="button" data-customer-id="0">Consumidor não identificado</button></div></section></div><div id="newSaleCustomerModal" class="customer-picker-overlay" hidden><section class="customer-picker-dialog new-sale-customer-dialog" role="dialog" aria-modal="true" aria-labelledby="newSaleCustomerTitle"><div class="panel-heading"><div><span class="eyebrow">CADASTRO RÁPIDO</span><h3 id="newSaleCustomerTitle">Novo cliente</h3><p class="muted">Cadastre sem sair da venda atual.</p></div><button type="button" id="closeNewSaleCustomer" class="secondary customer-picker-close" aria-label="Fechar cadastro">×</button></div><form id="newSaleCustomerForm"><div class="new-sale-customer-grid"><label>Nome completo / Razão social<input name="name" required maxlength="160" placeholder="Nome do cliente" autocomplete="name"></label><label>CPF / CNPJ<input name="document" maxlength="20" placeholder="Documento"></label><label>Telefone<input name="phone" maxlength="30" placeholder="Telefone" autocomplete="tel"></label><label>E-mail<input name="email" type="email" maxlength="160" placeholder="cliente@exemplo.com" autocomplete="email"></label><label class="new-sale-customer-wide">Endereço<input name="address" maxlength="240" placeholder="Endereço completo" autocomplete="street-address"></label></div><p id="newSaleCustomerMessage" class="new-sale-customer-message" role="status"></p><div class="new-sale-customer-actions"><button type="button" id="cancelNewSaleCustomer" class="secondary">Cancelar</button><button type="submit" id="saveNewSaleCustomer">Salvar e selecionar</button></div></form></section></div><div class="pos-manager-tools" role="contentinfo" aria-label="Atalhos do caixa"><span><kbd>F1</kbd> Quantidade <kbd>F2</kbd> Desconto <kbd>F3</kbd> Código <kbd>F4</kbd> Pagamento <kbd>F5</kbd> Cancelar item <kbd>F6</kbd> Limpar <kbd>F7</kbd> Cliente</span></div></section>
+<div class="receipt-summary">
+<div><span>Quantidade de itens</span><strong id="cartCount">0</strong></div>
+<div><span>Subtotal</span><strong id="subtotal">R$ 0,00</strong></div>
+<div><span>Desconto</span><strong id="discountView">R$ 0,00</strong></div>
+<div class="receipt-grand"><span>VALOR TOTAL</span><strong id="total">R$ 0,00</strong></div>
+</div>
+</aside>
+</div>
+
+<div id="paymentModal" class="payment-modal" hidden>
+<div class="payment-box" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
+<div class="payment-head"><h3 id="paymentTitle">Forma de pagamento</h3><button type="button" id="closePayment" class="secondary">Voltar (Esc)</button></div>
+<div class="payment-total"><span>VALOR TOTAL</span><strong id="paymentTotalView">R$ 0,00</strong></div>
+<div class="payment-options">
+<button type="button" class="payment-option" data-pay="cash"><kbd>1</kbd> Dinheiro</button>
+<button type="button" class="payment-option" data-pay="pix"><kbd>2</kbd> Pix</button>
+<button type="button" class="payment-option" data-pay="debit"><kbd>3</kbd> Débito</button>
+<button type="button" class="payment-option" data-pay="credit"><kbd>4</kbd> Crédito</button>
+<button type="button" class="payment-option" data-pay="voucher"><kbd>5</kbd> Vale</button>
+</div>
+<select id="payment" aria-label="Forma de pagamento selecionada" hidden>
+<option value="cash">Dinheiro</option><option value="pix">PIX</option><option value="debit">Cartão de débito</option><option value="credit">Cartão de crédito</option><option value="voucher">Vale</option>
+</select>
+<div id="cashTenderWrap" class="payment-cash">
+<label class="field-label">VALOR RECEBIDO (R$)<input id="cashTendered" type="number" min="0" step="0.01" placeholder="0,00"></label>
+<div class="payment-change"><span>TROCO</span><strong id="cashChange">R$ 0,00</strong></div>
+</div>
+<details class="payment-more">
+<summary>Mais opções — desconto, cliente, dividir, imprimir</summary>
+<div class="payment-more-body">
+<label class="field-label">DESCONTO (R$)<input id="discount" type="number" min="0" step="0.01" value="0"></label>
+<div class="sale-customer-picker"><button type="button" id="openSaleCustomer" class="secondary">Selecionar cliente · <span id="selectedSaleCustomer">Consumidor não identificado</span></button><select id="saleCustomer" aria-label="Cliente selecionado" hidden><option value="0">Consumidor não identificado</option></select></div>
+<button type="button" id="openNewSaleCustomer" class="secondary">＋ Novo cliente</button>
+<label class="pos-check"><input id="splitPayment" type="checkbox"> Dividir em duas formas de pagamento</label>
+<div id="splitFields" hidden class="pos-split"><label class="field-label">SEGUNDA FORMA<select id="payment2"><option value="pix">PIX</option><option value="cash">Dinheiro</option><option value="debit">Cartão de débito</option><option value="credit">Cartão de crédito</option><option value="voucher">Vale</option></select></label><label class="field-label">VALOR DA SEGUNDA FORMA<input id="payment2Amount" type="number" min="0" step="0.01"></label></div>
+<label class="field-label">IMPRIMIR AO FINALIZAR<select id="printFormat"><option value="none">Não imprimir automaticamente</option><option value="thermal">Impressora térmica (80 mm)</option><option value="a4">Impressora A4</option></select></label>
+<div class="payment-meta"><span>Cliente: <strong id="receiptCustomer">Consumidor não identificado</strong></span><span>Pagamento: <strong id="receiptPayment">Dinheiro</strong></span><span id="receiptCustomerDetails"></span></div>
+</div>
+</details>
+<button id="finishSale" class="payment-confirm" disabled>Confirmar pagamento (Enter)</button>
+</div>
+</div>
+
+<div id="customerPicker" class="customer-picker" hidden><div class="customer-picker-box"><div class="panel-heading"><div><h3 id="customerPickerTitle">Selecionar cliente</h3><p>Pesquise por nome, CPF/CNPJ ou telefone.</p></div><button type="button" id="closeCustomerPicker" class="secondary">×</button></div><input id="customerSearch" placeholder="Digite para pesquisar…"><div id="customerPickerResults"></div></div></div>
+<div id="newSaleCustomerModal" class="customer-picker" hidden><div class="customer-picker-box"><div class="panel-heading"><div><h3 id="newSaleCustomerTitle">Novo cliente</h3><p>Cadastre sem sair da venda atual.</p></div><button type="button" id="closeNewSaleCustomer" class="secondary">×</button></div>
+<form id="newSaleCustomerForm"><label class="field-label">Nome completo / Razão social<input name="name" required></label><label class="field-label">CPF / CNPJ<input name="document"></label><label class="field-label">Telefone<input name="phone"></label><label class="field-label">E-mail<input name="email" type="email" placeholder="cliente@exemplo.com"></label><label class="field-label">Endereço<input name="address" placeholder="Endereço completo"></label><p id="newSaleCustomerMessage" role="status"></p><div class="pos-action-row"><button type="button" id="cancelNewSaleCustomer" class="secondary">Cancelar</button><button id="saveNewSaleCustomer">Salvar e selecionar</button></div></form></div></div>
+<style>
+#view-sale .pos-classic{grid-template-columns:minmax(340px,430px) minmax(0,1fr);gap:16px;align-items:stretch}
+#view-sale .pos-entry{padding:22px;display:flex;flex-direction:column;gap:16px;height:100%}
+#view-sale .pos-entry-form{display:grid;gap:16px}
+#view-sale .pos-field{display:grid;gap:8px;font-size:13px;font-weight:850;letter-spacing:.6px;color:#486583}
+#view-sale .pos-field input{font-size:26px;font-weight:750;padding:16px;border-radius:12px}
+#view-sale .pos-entry-row{display:grid;grid-template-columns:1fr 1.2fr;gap:14px}
+#view-sale .pos-unit strong{font-size:34px;color:#0a2540;background:#eef5ff;border:1px solid #d6e7fb;border-radius:12px;padding:12px 16px;text-align:right}
+#view-sale .pos-selected{display:grid;gap:3px;background:#f8fbff;border:1px solid #e1edf9;border-radius:12px;padding:12px 14px}
+#view-sale .pos-selected strong{font-size:17px;color:#173b64}
+#view-sale .pos-selected small{font-size:13px;color:#7187a1}
+#view-sale .pos-add-button{min-height:56px;font-size:18px;border-radius:12px}
+#view-sale .pos-finish-button{margin-top:auto;min-height:76px;font-size:24px;font-weight:900;letter-spacing:.5px;border-radius:14px;background:#16a34a;color:#fff}
+#view-sale .pos-finish-button kbd{background:rgba(255,255,255,.22);border:0;color:#fff;font-size:16px;padding:4px 10px;border-radius:8px;margin-left:8px}
+#view-sale .pos-finish-button:disabled{opacity:.45}
+#view-sale .pos-entry-tools{display:flex;justify-content:space-between;align-items:center;color:#8aa0b8;font-size:12px}
+#view-sale .pos-clear-button{width:auto;background:none;color:#c0392b;font-weight:700;padding:6px}
+#view-sale .receipt-card{display:flex;flex-direction:column;padding:22px}
+#view-sale .receipt-table-wrap{flex:1;min-height:280px}
+#view-sale .receipt-table th{font-size:12px;padding:12px 8px}
+#view-sale .receipt-table td{font-size:16px;padding:13px 8px}
+#view-sale .receipt-summary>div{font-size:15px}
+#view-sale .receipt-grand{padding:16px}
+#view-sale .receipt-grand strong{font-size:44px}
+#view-sale .payment-modal{position:fixed;inset:0;background:rgba(6,24,52,.62);display:grid;place-items:center;z-index:60;padding:20px}
+#view-sale .payment-modal[hidden]{display:none}
+#view-sale .payment-box{background:#fff;border-radius:20px;padding:28px;width:min(560px,100%);max-height:92vh;overflow:auto;display:grid;gap:18px}
+#view-sale .payment-head{display:flex;justify-content:space-between;align-items:center}
+#view-sale .payment-head h3{margin:0;font-size:26px;color:#0a2540}
+#view-sale .payment-head button{width:auto}
+#view-sale .payment-total{display:flex;justify-content:space-between;align-items:center;background:#0a2540;color:#fff;border-radius:14px;padding:16px 20px}
+#view-sale .payment-total span{font-size:13px;font-weight:850;letter-spacing:1px}
+#view-sale .payment-total strong{font-size:40px}
+#view-sale .payment-options{display:grid;gap:10px}
+#view-sale .payment-option{display:flex;align-items:center;gap:16px;text-align:left;font-size:23px;font-weight:800;padding:18px 20px;border-radius:14px;background:#f2f7fe;color:#173b64;border:2px solid #d8e7f7}
+#view-sale .payment-option kbd{font-size:18px;background:#0a2540;color:#fff;border:0;border-radius:9px;padding:6px 13px}
+#view-sale .payment-option.selected{background:#1677e8;color:#fff;border-color:#1677e8}
+#view-sale .payment-option.selected kbd{background:#fff;color:#0a2540}
+#view-sale .payment-cash{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end}
+#view-sale .payment-cash input{font-size:24px;padding:14px}
+#view-sale .payment-change{display:grid;gap:6px;font-size:13px;font-weight:850;color:#486583}
+#view-sale .payment-change strong{font-size:30px;color:#16a34a;background:#eafaf1;border-radius:12px;padding:12px 16px;text-align:right}
+#view-sale .payment-more summary{cursor:pointer;color:#486583;font-weight:700;padding:8px 0}
+#view-sale .payment-more-body{display:grid;gap:12px;padding-top:10px}
+#view-sale .payment-confirm{min-height:68px;font-size:22px;font-weight:900;border-radius:14px;background:#16a34a;color:#fff}
+@media(max-width:900px){#view-sale .pos-classic{grid-template-columns:1fr}}
+#view-sale .pos-controls{display:flex}
+#view-sale .pos-entry{flex:1}
+#view-sale button.pos-add-button{background:#1677e8!important;color:#fff!important}
+#view-sale button.pos-finish-button{background:#16a34a!important;color:#fff!important}
+#view-sale button.pos-clear-button{background:none!important;color:#c0392b!important;box-shadow:none!important}
+#view-sale .receipt-card{display:flex!important;flex-direction:column}
+#view-sale .receipt-table-wrap{flex:1 1 auto;max-height:none!important;min-height:0}
+#view-sale .payment-total strong{color:#fff!important}
+#view-sale button.payment-option{background:#f2f7fe!important;color:#173b64!important}
+#view-sale button.payment-option.selected{background:#1677e8!important;color:#fff!important}
+#view-sale button.payment-confirm{background:#16a34a!important;color:#fff!important}
+
+</style>
+</section>
 <section id="view-suppliers" class="app-view" hidden><div class="page-heading"><div><span class="eyebrow">CADASTROS</span><h2>Cadastro de fornecedores</h2><p class="muted">Módulo independente para cadastro de fornecedores.</p></div></div><section class="catalog-card"><div class="panel-heading"><div><h3>Cadastro de fornecedores</h3><p class="muted">Vincule quem fornece os produtos.</p></div><span class="quick-icon icon-crafted" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M4 14h24v22H4zM28 21h9l7 8v7H28z"/><path d="M33 21v8h11M9 20h14M9 26h10"/><circle cx="13" cy="38" r="4"/><circle cx="36" cy="38" r="4"/></svg></span></div><form id="supplierForm" class="mini-create"><label>Nome do fornecedor<input name="name" placeholder="Razão social ou nome" required maxlength="150"></label><button type="submit" class="secondary">＋ Criar fornecedor</button></form></section><p id="supplierMessage" class="note" role="status"></p></section>
 <section id="view-clients" class="app-view" hidden><div class="page-heading"><div><span class="eyebrow">CADASTROS</span><h2>Cadastro de clientes</h2><p class="muted">Cadastre e consulte clientes em um módulo próprio.</p></div></div><section class="product-editor"><div class="product-editor-head"><div><span class="eyebrow">FICHA DO CLIENTE</span><h3>Identificação e contato</h3></div></div><form id="clientForm"><div class="grid"><label class="field-label">Nome completo / Razão social<input name="name" required maxlength="160" placeholder="Nome do cliente"></label><label class="field-label">CPF / CNPJ<input name="document" maxlength="20" placeholder="Documento"></label><label class="field-label">Telefone<input name="phone" maxlength="30" placeholder="Telefone"></label><label class="field-label">E-mail<input name="email" type="email" maxlength="160" placeholder="cliente@exemplo.com"></label><label class="field-label wide-field">Endereço<input name="address" maxlength="240" placeholder="Endereço completo"></label></div><div class="product-form-actions"><p id="clientMessage" role="status"></p><button type="submit" class="save-product-button">Salvar cliente</button></div></form><div class="panel-heading"><h3>Clientes cadastrados</h3></div><div class="table-wrap"><table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Telefone</th><th>E-mail</th></tr></thead><tbody id="clientRows"><tr><td colspan="4">Carregando clientes…</td></tr></tbody></table></div></section></section>
 <section id="view-productForm" class="app-view" hidden>
@@ -1042,7 +1153,86 @@ document.addEventListener('click',event=>{
  if(event.target.closest('#refreshLanLinks'))loadLanAddresses();
 });
 
-</script></div></body></html>
+</script></div><script>
+(function(){
+ const modal=document.querySelector('#paymentModal');
+ const openBtn=document.querySelector('#openPayment');
+ const finishBtn=document.querySelector('#finishSale');
+ const paymentSel=document.querySelector('#payment');
+ if(!modal||!openBtn||!finishBtn||!paymentSel)return;
+ const options=[...modal.querySelectorAll('.payment-option')];
+ function syncOptions(){
+   options.forEach(b=>b.classList.toggle('selected',b.dataset.pay===paymentSel.value));
+   const cashWrap=document.querySelector('#cashTenderWrap');
+   if(cashWrap)cashWrap.style.display=paymentSel.value==='cash'?'grid':'none';
+   const totalEl=document.querySelector('#total');
+   const view=document.querySelector('#paymentTotalView');
+   if(totalEl&&view)view.textContent=totalEl.textContent;
+ }
+ function openPayment(){
+   if(finishBtn.disabled){
+     const msg=document.querySelector('#saleMessage');
+     if(msg)msg.textContent='Adicione itens e confira se o caixa está aberto antes de finalizar.';
+     document.querySelector('#scanCode')?.focus();
+     return;
+   }
+   syncOptions();
+   modal.hidden=false;
+   if(paymentSel.value==='cash')document.querySelector('#cashTendered')?.focus();
+   else modal.querySelector('.payment-option.selected')?.focus();
+ }
+ function closePayment(){modal.hidden=true;document.querySelector('#scanCode')?.focus();}
+ openBtn.addEventListener('click',openPayment);
+ document.querySelector('#closePayment')?.addEventListener('click',closePayment);
+ options.forEach(b=>b.addEventListener('click',()=>{
+   paymentSel.value=b.dataset.pay;
+   paymentSel.dispatchEvent(new Event('change',{bubbles:true}));
+   syncOptions();
+   if(b.dataset.pay==='cash')document.querySelector('#cashTendered')?.focus();
+ }));
+ paymentSel.addEventListener('change',syncOptions);
+ document.querySelector('#discount')?.addEventListener('input',()=>setTimeout(syncOptions,0));
+ new MutationObserver(syncOptions).observe(document.querySelector('#total'),{childList:true,characterData:true,subtree:true});
+ new MutationObserver(()=>{openBtn.disabled=finishBtn.disabled;}).observe(finishBtn,{attributes:true,attributeFilter:['disabled']});
+ openBtn.disabled=finishBtn.disabled;
+ new MutationObserver(()=>{
+   const msg=document.querySelector('#saleMessage')?.textContent||'';
+   if(/concluída/.test(msg)&&!modal.hidden)closePayment();
+ }).observe(document.querySelector('#saleMessage'),{childList:true,characterData:true,subtree:true});
+ document.addEventListener('keydown',e=>{
+   if(document.querySelector('#view-sale').hidden)return;
+   if(e.key==='F2'||e.key==='F4'){
+     e.preventDefault();e.stopPropagation();
+     if(modal.hidden)openPayment();
+     if(e.key==='F2'){const d=modal.querySelector('.payment-more');if(d)d.open=true;document.querySelector('#discount')?.focus();}
+     return;
+   }
+   if(e.key==='F7'||e.key==='F8'){
+     e.preventDefault();e.stopPropagation();
+     if(modal.hidden)openPayment();
+     return;
+   }
+   if(modal.hidden)return;
+   if(e.key==='Escape'){e.preventDefault();closePayment();return;}
+   const map={'1':'cash','2':'pix','3':'debit','4':'credit','5':'voucher'};
+   const tag=(e.target.tagName||'').toLowerCase();
+   if(map[e.key]&&tag!=='input'&&tag!=='select'&&tag!=='textarea'){
+     e.preventDefault();
+     paymentSel.value=map[e.key];
+     paymentSel.dispatchEvent(new Event('change',{bubbles:true}));
+     syncOptions();
+     if(map[e.key]==='cash')document.querySelector('#cashTendered')?.focus();
+     return;
+   }
+   if(e.key==='Enter'&&tag!=='select'&&tag!=='textarea'){
+     e.preventDefault();
+     if(!finishBtn.disabled)finishBtn.click();
+   }
+ },true);
+ syncOptions();
+})();
+</script>
+</body></html>
 <style>
 #view-productForm .category-create-row{grid-column:1/-1;justify-content:center;align-items:center;text-align:center;margin:4px 0 0}
 #view-productForm .category-create-row>#showCategoryForm{margin-inline:auto;min-width:210px}
@@ -1240,3 +1430,90 @@ tr.selected, .selected-row, .item-selected, .tag-info { background:#DBEAFE !impo
 .stock-hint-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:12px;background:#e6f2ff;color:#176fc8}
 .stock-hint-icon svg{width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
+<style>
+/* MARKYS PDV — identidade luxuosa: azul-marinho, dourado e marfim */
+:root{--lux-navy:#081a38;--lux-navy2:#0e2a56;--lux-gold:#b9975b;--lux-gold2:#e8c974;--lux-cream:#f7f3ea;--lux-ink:#14243a}
+body{background:linear-gradient(160deg,#f9f5ec,#f1ead9 55%,#e9dfc9)!important;color:var(--lux-ink)}
+header{background:linear-gradient(100deg,var(--lux-navy),var(--lux-navy2))!important;border-bottom:2px solid var(--lux-gold)!important;color:#fff}
+header h1,header .brand-name{font-family:Georgia,'Times New Roman',serif;letter-spacing:.4px}
+.sidebar{background:linear-gradient(180deg,var(--lux-navy),#06122a)!important;border-right:2px solid var(--lux-gold)!important;flex:0 0 256px!important;width:256px!important;min-width:256px!important;padding:18px 14px!important}
+.sidebar-brand{display:flex!important;border-bottom:1px solid rgba(185,151,91,.45)!important;padding-bottom:16px!important}
+.sidebar-brand-name{font-family:Georgia,serif!important;color:#fff!important;letter-spacing:1.5px!important}
+.sidebar-brand-sub{color:var(--lux-gold2)!important;letter-spacing:2.5px!important}
+.sidebar-title{color:var(--lux-gold2)!important;letter-spacing:2px!important;font-size:10px!important}
+.nav-button{color:#e8eef7!important;background:transparent!important;border:1px solid transparent!important;border-radius:16px!important;min-height:54px!important;padding:8px 10px!important;font-size:14px!important;transition:background .18s,border-color .18s,transform .18s!important}
+.nav-button:hover{background:rgba(185,151,91,.14)!important;transform:translateX(2px)}
+.nav-button.active{background:linear-gradient(100deg,rgba(185,151,91,.32),rgba(185,151,91,.12))!important;border-color:var(--lux-gold)!important;color:#fff!important}
+.nav-icon{width:40px!important;height:40px!important;flex:0 0 40px!important;border-radius:12px!important;overflow:hidden;display:grid;place-items:center}
+.nav-icon img{width:40px;height:40px;object-fit:cover;border-radius:12px}
+.nav-icon svg{stroke:var(--lux-gold2)!important}
+.module-menu summary{color:#e8eef7!important;border-radius:16px!important}
+.module-symbol{border-radius:14px!important;border-color:rgba(185,151,91,.6)!important;background:rgba(185,151,91,.12)!important;color:var(--lux-gold2)!important;overflow:hidden}
+.module-symbol img{width:100%;height:100%;object-fit:cover}
+main{padding:26px!important}
+.app-view>section,.card,.product-editor,.catalog-card,.quick-section,.dashboard-hero,.stat-card,.pos-card,.receipt-card,.lan-access-card{
+ border-radius:24px!important;border:1px solid rgba(185,151,91,.45)!important;
+ box-shadow:0 18px 42px rgba(8,26,56,.10),inset 0 1px 0 #fff!important;background:linear-gradient(180deg,#fff,#fdfaf3)!important}
+h2,h3,.page-heading h2{font-family:Georgia,'Times New Roman',serif!important;color:var(--lux-navy)!important;letter-spacing:.2px}
+.eyebrow{color:var(--lux-gold)!important;letter-spacing:2.2px!important}
+button{border-radius:14px!important;transition:transform .15s,box-shadow .15s,filter .15s!important}
+button:hover{filter:brightness(1.05)}
+button:active{transform:translateY(1px)}
+input,select,textarea{border-radius:14px!important;border-color:#d9cba6!important;background:#fffdf8!important}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(185,151,91,.55)!important;border-color:var(--lux-gold)!important}
+table{border-collapse:separate!important;border-spacing:0}
+th{background:linear-gradient(180deg,var(--lux-navy2),var(--lux-navy))!important;color:var(--lux-gold2)!important;letter-spacing:.8px}
+th:first-child{border-top-left-radius:16px}th:last-child{border-top-right-radius:16px}
+td{border-bottom:1px solid #eee3cb!important}
+.table-wrap{border-radius:18px!important;border:1px solid rgba(185,151,91,.4)!important;overflow:auto}
+.pill,.tag,.catalog-badge,.editor-status{border-radius:999px!important;border-color:rgba(185,151,91,.6)!important;background:#f7efdb!important;color:#7a5f24!important}
+.quick-grid{gap:14px!important}
+.quick-action{border-radius:20px!important;border:1px solid rgba(185,151,91,.45)!important;background:linear-gradient(180deg,#fff,#fdf8ec)!important;min-height:86px!important;padding:14px!important}
+.quick-action:hover{border-color:var(--lux-gold)!important;box-shadow:0 14px 30px rgba(8,26,56,.14)!important;transform:translateY(-2px)}
+.quick-action strong{font-size:15px!important;color:var(--lux-navy)!important}
+.quick-action small{font-size:12px!important}
+.quick-icon{width:58px!important;height:58px!important;flex:0 0 58px!important;border-radius:16px!important;overflow:hidden;background:var(--lux-navy)!important}
+.quick-icon img{width:100%;height:100%;object-fit:cover;display:block}
+.stat-card{padding:20px!important}
+.stat-icon{width:56px!important;height:56px!important;border-radius:16px!important;overflow:hidden}
+.stat-icon img{width:100%;height:100%;object-fit:cover;display:block}
+.stat-card .value{font-family:Georgia,serif!important;color:var(--lux-navy)!important}
+#view-sale .pos-heading{border-radius:22px!important;border:1px solid rgba(185,151,91,.5)!important;background:linear-gradient(100deg,var(--lux-navy),var(--lux-navy2))!important;color:#fff}
+#view-sale .pos-heading h2{color:#fff!important;font-family:Georgia,serif!important;letter-spacing:1.5px}
+#view-sale .pos-card,#view-sale .receipt-card{border-radius:26px!important}
+#view-sale .receipt-grand{background:linear-gradient(100deg,var(--lux-navy),var(--lux-navy2))!important;border:1px solid var(--lux-gold)!important;border-radius:18px!important}
+#view-sale .payment-box{border-radius:28px!important;border:2px solid var(--lux-gold)!important}
+#view-sale .payment-total{background:linear-gradient(100deg,var(--lux-navy),var(--lux-navy2))!important;border:1px solid var(--lux-gold)}
+.customer-picker-box{border-radius:26px!important;border:2px solid var(--lux-gold)!important}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:linear-gradient(var(--lux-gold),#8a6d35);border-radius:99px}::-webkit-scrollbar-track{background:transparent}
+@media(max-width:900px){.sidebar{flex-basis:92px!important;width:92px!important;min-width:92px!important}.nav-button{font-size:0!important;justify-content:center}.sidebar-brand-name,.sidebar-brand-sub,.sidebar-title{display:none!important}}
+</style>
+<script>
+(function(){
+ const icons={'view-dashboard':'grafico','view-cash':'gaveta','view-sale':'caixa','view-quotes':'orcamento',
+ 'view-suppliers':'fornecedor','view-clients':'clientes','view-productForm':'produto','view-productList':'estoque',
+ 'stockOps':'estoque','view-recentSales':'recibo','view-connection':'rede','view-users':'chaves',
+ 'view-companies':'empresa','view-equipment':'leitor','view-audit':'escudo'};
+ document.querySelectorAll('[data-view]').forEach(btn=>{
+   const name=icons[btn.dataset.view]; if(!name)return;
+   const slot=btn.querySelector('.nav-icon,.quick-icon');
+   if(slot)slot.innerHTML='<img src="/icon-'+name+'.webp" alt="" loading="lazy">';
+   if(!btn.title)btn.title=btn.textContent.trim().replace(/\s+/g,' ');
+ });
+ const statIcons=['grafico','gaveta','estoque','escudo'];
+ document.querySelectorAll('.stat-icon').forEach((el,i)=>{
+   el.innerHTML='<img src="/icon-'+statIcons[i%statIcons.length]+'.webp" alt="" loading="lazy">';
+ });
+})();
+</script>
+
+<style>
+header .sidebar-brand-name,header .brand-name,header h1{color:#fff!important}
+.module-menu>summary{background:transparent!important;border:1px solid transparent!important;color:#e8eef7!important;border-radius:16px!important;min-height:54px!important}
+.module-menu>summary:hover{background:rgba(185,151,91,.14)!important}
+.module-symbol{background:linear-gradient(160deg,#12315f,#081a38)!important;border:1px solid rgba(185,151,91,.65)!important;color:#e8c974!important}
+.module-symbol svg{stroke:#e8c974!important}
+.sidebar .nav-button{justify-content:flex-start!important;text-align:left!important}
+</style>
+<style>body header .brand h1{color:#ffffff!important}body header .brand small{color:#e8c974!important}</style>
+

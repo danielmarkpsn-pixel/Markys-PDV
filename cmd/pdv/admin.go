@@ -14,7 +14,7 @@ import (
 
 func (a *App) auditEntries(w http.ResponseWriter,r *http.Request) {
 	if r.Method!=http.MethodGet {w.Header().Set("Allow","GET");http.Error(w,"Method not allowed",405);return}
-	u:=a.currentUser(r);if u==nil||u.Role!="admin"{http.Error(w,"Acesso negado",403);return}
+	u:=a.currentUser(r);if u==nil||!u.GlobalAdmin{http.Error(w,"Auditoria completa é exclusiva do administrador master",403);return}
 	limit:=200
 	if raw:=strings.TrimSpace(r.URL.Query().Get("limit"));raw!=""{v,err:=strconv.Atoi(raw);if err!=nil||v<1||v>500{http.Error(w,"Limite inválido (1 a 500)",400);return};limit=v}
 	rows,err:=a.db.Query(`SELECT l.id,COALESCE(u.username,'sistema'),COALESCE(u.display_name,'Sistema'),l.action,l.entity_type,l.entity_id,l.details,l.created_at FROM audit_log l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC LIMIT ?`,limit)
@@ -28,7 +28,7 @@ func (a *App) auditEntries(w http.ResponseWriter,r *http.Request) {
 
 func (a *App) databaseBackup(w http.ResponseWriter,r *http.Request) {
 	if r.Method!=http.MethodGet {w.Header().Set("Allow","GET");http.Error(w,"Method not allowed",405);return}
-	u:=a.currentUser(r);if u==nil||u.Role!="admin"{http.Error(w,"Acesso negado",403);return}
+	u:=a.currentUser(r);if u==nil||(u.Role!="admin"&&u.Role!="manager"){http.Error(w,"Acesso negado",403);return}
 	if strings.TrimSpace(a.dbPath)==""||a.dbPath==":memory:"{http.Error(w,"Backup não disponível para banco em memória",409);return}
 	dir:=filepath.Join(filepath.Dir(a.dbPath),"backups")
 	if err:=os.MkdirAll(dir,0750);err!=nil{http.Error(w,"Não foi possível preparar a pasta de backup",500);return}

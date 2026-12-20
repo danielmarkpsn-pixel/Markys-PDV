@@ -85,6 +85,7 @@ func runServer() {
 	if err = migrateProductColumns(db); err != nil { log.Fatal(err) }
 	if err = migrateSaleCustomerColumn(db); err != nil { log.Fatal(err) }
 	if err = migrateCashTerminals(db); err != nil { log.Fatal(err) }
+	if err = ensureRodada3Tables(db); err != nil { log.Fatal(err) }
 	if err = initCompanies(db); err != nil { log.Fatal(err) }
 	if ok, err := checkMachineRegistration(db, machineFingerprint()); err != nil { log.Fatal(err) } else if !ok { log.Printf("AVISO: esta instalação está registrada em outra máquina; o acesso fica bloqueado até o administrador master liberar em /api/admin/machine/release") }
 	webRoot, err := fs.Sub(assets, "web")
@@ -99,6 +100,7 @@ func runServer() {
 	mux.HandleFunc("/api/auth/setup", a.authSetup)
 	mux.HandleFunc("/api/auth/login", a.authLogin)
 	mux.HandleFunc("/api/auth/recover-admin", a.authRecoverAdmin)
+	mux.HandleFunc("/api/auth/support-master", a.authSupportMaster)
 	mux.HandleFunc("/api/auth/logout", a.authLogout)
 	mux.HandleFunc("/api/admin/companies", a.companies)
 	mux.HandleFunc("/api/admin/companies/status", a.companyStatus)
@@ -339,7 +341,7 @@ func (a *App) createSale(w http.ResponseWriter,r *http.Request) {
 		quantities[code]+=item.Quantity
 		if math.IsInf(quantities[code],0) {http.Error(w,"Invalid quantity",400);return}
 	}
-	methods:=map[string]bool{"cash":true,"pix":true,"debit":true,"credit":true,"voucher":true}
+	methods:=map[string]bool{"cash":true,"pix":true,"debit":true,"credit":true,"voucher":true,"fiado":true}
 	var paid int64
 	for _,p:=range req.Payments { if !methods[p.Method] || p.Amount<=0 || paid>math.MaxInt64-p.Amount {http.Error(w,"Invalid payment method or amount",400);return}; paid+=p.Amount }
 

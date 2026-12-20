@@ -41,7 +41,7 @@ func ensureEquipmentTable(db *sql.DB) error {
 
 func (a *App) equipment(w http.ResponseWriter, r *http.Request) {
 	u := a.currentUser(r)
-	if u == nil || u.Role != "admin" { http.Error(w, "Acesso negado", http.StatusForbidden); return }
+	if u == nil || (u.Role != "admin" && u.Role != "manager") { http.Error(w, "Acesso negado", http.StatusForbidden); return }
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := a.db.Query(`SELECT id,kind,name,model,connection_type,connection_details,protocol,status,notes,created_at,updated_at FROM equipment ORDER BY id DESC`)

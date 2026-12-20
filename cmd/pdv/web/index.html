@@ -1701,3 +1701,1276 @@ header .sidebar-brand-name,header .brand-name,header h1{color:#fff!important}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
 </script>
+
+
+<style>
+/* ===== Rodada 3: busca por nome, Pix QR, sangria/reforço, relatório do dia,
+   fiado, backup configurável, papéis no menu, visão geral do dia,
+   primeiro acesso autossuficiente e acesso de suporte ===== */
+.r3-panel{background:linear-gradient(180deg,#fffdf8,#fdf8ec);border:1px solid rgba(185,151,91,.55);border-radius:24px;padding:22px;margin:0 0 18px;box-shadow:0 14px 34px rgba(8,26,56,.08)}
+.r3-panel h3{font-family:Georgia,serif;color:#081a38;margin:0 0 6px;font-size:21px}
+.r3-panel .r3-sub{color:#486583;margin:0 0 16px;font-size:14.5px}
+.r3-btn{background:linear-gradient(100deg,#0e2a56,#081a38);color:#f3e5c3;border:1px solid #b9975b;border-radius:14px;padding:12px 20px;font-weight:800;cursor:pointer;font-size:15px}
+.r3-btn:hover{filter:brightness(1.15)}
+.r3-btn.r3-gold{background:linear-gradient(100deg,#c9a227,#b9975b);color:#081a38}
+.r3-btn.r3-ghost{background:#fff;color:#0e2a56;border:1px solid #d9cba6}
+.r3-btn:disabled{opacity:.55;cursor:wait}
+.r3-msg{font-size:14px;min-height:20px;margin:10px 0 0;color:#486583}
+.r3-msg.r3-err{color:#b3261e}.r3-msg.r3-ok{color:#1e7d32;font-weight:700}
+.r3-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.r3-field{display:grid;gap:7px;font-size:12.5px;font-weight:800;letter-spacing:.5px;color:#486583;text-transform:uppercase}
+.r3-field input,.r3-field select{min-height:48px;padding:11px 14px;font-size:15px;width:100%;box-sizing:border-box;border:1.5px solid #d9cba6;border-radius:13px;background:#fff;color:#14243a;text-transform:none;letter-spacing:0;font-weight:600}
+.r3-field input:focus,.r3-field select:focus{outline:2px solid #b9975b;border-color:#b9975b}
+.r3-table{width:100%;border-collapse:collapse;font-size:15px}
+.r3-table th,.r3-table td{padding:12px 14px;text-align:left;border-bottom:1px solid #eadfc4;vertical-align:middle}
+.r3-table th{font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:#8a6d35;background:#fdf8ec}
+.r3-table td.r3-num,.r3-table th.r3-num{text-align:right;font-variant-numeric:tabular-nums}
+.r3-empty{color:#486583;padding:18px 6px;font-size:15px}
+/* Busca por nome na frente de caixa */
+#addItem{position:relative}
+#r3SearchDrop{position:absolute;z-index:80;background:linear-gradient(180deg,#fff,#fdf8ec);border:2px solid #b9975b;border-radius:18px;box-shadow:0 24px 54px rgba(8,26,56,.35);overflow:hidden;max-height:340px;overflow-y:auto}
+#r3SearchDrop[hidden]{display:none!important}
+.r3-search-head{padding:9px 16px;font-size:11.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8a6d35;background:#fdf3da;border-bottom:1px solid #eadfc4}
+.r3-search-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #f0e6cd;padding:12px 16px;cursor:pointer;font-size:15px;color:#14243a}
+.r3-search-item:last-child{border-bottom:0}
+.r3-search-item.r3-active{background:linear-gradient(100deg,#0e2a56,#081a38);color:#fff}
+.r3-search-item .r3-si-name{flex:1;min-width:0}
+.r3-search-item .r3-si-name strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r3-search-item .r3-si-name small{color:#8a6d35;font-weight:700}
+.r3-search-item.r3-active .r3-si-name small{color:#e8c974}
+.r3-search-item .r3-si-price{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r3-stock-chip{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:#e7f4e4;color:#1e7d32;white-space:nowrap}
+.r3-stock-chip.r3-low{background:#fdeeda;color:#9a5b00}
+.r3-stock-chip.r3-zero{background:#fbe4e2;color:#b3261e}
+/* Pagamento: Pix QR + fiado */
+#paymentModal .payment-box.r3-compact .payment-options{grid-template-columns:repeat(3,1fr)}
+#paymentModal .payment-box.r3-compact .payment-option{font-size:16px;padding:12px 14px;gap:10px}
+#r3PixPanel,#r3FiadoPanel{border:1.5px solid #b9975b;border-radius:20px;background:linear-gradient(180deg,#fffdf8,#fdf8ec);padding:18px}
+#r3PixPanel[hidden],#r3FiadoPanel[hidden]{display:none!important}
+.r3-pix-flex{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.r3-pix-qr{background:#fff;border:2px solid #b9975b;border-radius:16px;padding:10px;line-height:0}
+.r3-pix-qr canvas{width:216px;height:216px;image-rendering:pixelated}
+.r3-pix-side{flex:1;min-width:230px}
+.r3-pix-side h4{font-family:Georgia,serif;color:#081a38;margin:0 0 4px;font-size:20px}
+.r3-pix-side p{color:#486583;margin:0 0 12px;font-size:14px}
+.r3-pix-amount{font-size:26px;font-weight:800;color:#081a38;font-variant-numeric:tabular-nums}
+.r3-fiado-warn{color:#9a5b00;font-weight:700}
+.r3-fiado-ok{color:#1e7d32;font-weight:700}
+/* Modal genérico (sangria/reforço, suporte) */
+.r3-modal{position:fixed;inset:0;background:rgba(4,12,28,.62);display:grid;place-items:center;z-index:99985;padding:18px}
+.r3-modal[hidden]{display:none!important}
+.r3-modal-box{background:linear-gradient(180deg,#fff,#fdf8ec);border:2px solid #b9975b;border-radius:26px;padding:28px;width:min(460px,100%);box-shadow:0 30px 70px rgba(0,0,0,.35);display:grid;gap:16px}
+.r3-modal-box h3{font-family:Georgia,serif;color:#081a38;margin:0;font-size:25px}
+.r3-modal-box .r3-sub{color:#486583;margin:-8px 0 0;font-size:14.5px}
+.r3-modal-actions{display:flex;gap:12px;flex-wrap:wrap}
+.r3-modal-actions .r3-btn{flex:1;min-height:52px}
+/* Relatório do dia / fiado / visão geral */
+.r3-hero-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:18px}
+.r3-hero-card{background:linear-gradient(150deg,#0e2a56,#081a38);border:1px solid #b9975b;border-radius:22px;padding:20px;color:#f4ecd9}
+.r3-hero-card small{display:block;font-size:11.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#e8c974;margin-bottom:8px}
+.r3-hero-card strong{font-family:Georgia,serif;font-size:30px;color:#fff;display:block;line-height:1.15}
+.r3-hero-card span{font-size:13.5px;color:#cfdcf0}
+.r3-two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start}
+.r3-low-list{display:grid;gap:10px}
+.r3-low-item{display:flex;justify-content:space-between;gap:14px;align-items:center;background:#fff;border:1px solid #eadfc4;border-radius:14px;padding:12px 16px;font-size:15px}
+/* Primeiro acesso + suporte */
+body.r3-auth-open #licenseBanner{display:none!important}
+#authGate .auth-card.r3-wizard{max-width:560px}
+.r3-wizard-badge{display:inline-block;background:linear-gradient(100deg,#c9a227,#b9975b);color:#081a38;font-weight:800;font-size:12.5px;letter-spacing:.6px;padding:6px 14px;border-radius:999px;margin-bottom:10px;text-transform:uppercase}
+#r3SetupFields{display:grid;gap:14px}
+#r3SetupFields[hidden]{display:none!important}
+#r3SetupFields label{display:grid;gap:6px;font-weight:700;color:#33415c;font-size:14px}
+#r3SetupFields input{min-height:52px;padding:12px 14px;font-size:16px;border:1.5px solid #d9cba6;border-radius:13px;background:#fff;color:#14243a;box-sizing:border-box;width:100%}
+#r3SetupFields input:focus{outline:2px solid #b9975b;border-color:#b9975b}
+.r3-user-hint{font-size:13.5px;color:#486583;margin:0}
+.r3-user-hint b{color:#081a38}
+.r3-support-link{display:block;margin:18px auto 0;background:none;border:0;color:#8a97ad;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.r3-support-link:hover{color:#486583}
+.r3-btn{width:auto!important;background:linear-gradient(100deg,#0e2a56,#081a38)!important;color:#f3e5c3!important}
+.r3-btn.r3-gold{background:linear-gradient(100deg,#c9a227,#b9975b)!important;color:#081a38!important}
+.r3-btn.r3-ghost{background:#fff!important;color:#0e2a56!important}
+.page-heading .r3-btn{flex:0 0 auto}
+#r3CreditPayForm .r3-btn,#r3PixForm .r3-btn{width:100%!important}
+.r3-search-item{background:#fff!important;color:#14243a!important}
+.r3-search-item.r3-active{background:linear-gradient(100deg,#0e2a56,#081a38)!important;color:#fff!important}
+.r3-pix-qr canvas{width:184px;height:184px}
+.r3-pix-side{min-width:205px}
+#authCompanyLabel[hidden],#setupForm>label[hidden]{display:none!important}
+.auth-card.r3-wizard #authIntro{color:#cfdcf0!important}
+.auth-card.r3-wizard .note{color:#aebfd8!important}
+.r3-user-hint{color:#aebfd8}
+.r3-user-hint b{color:#e8c974}
+#r3SetupFields{gap:11px}
+#r3SetupFields input{min-height:48px}
+.r3-support-link{background:none!important;color:#8a97ad!important;width:auto!important;box-shadow:none!important;border:0!important}
+.r3-wizard-badge{justify-self:start}
+.r3-search-item.r3-active strong,.r3-search-item.r3-active .r3-si-price{color:#fff!important}
+
+
+</style>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+var $$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+function escR(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function brlR(c){return ((Number(c)||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function parseMoney(v){var n=Number(String(v==null?'':v).trim().replace(/\./g,'').replace(',','.'));if(!isFinite(n))n=Number(String(v||'').replace(',','.'));return isFinite(n)?Math.round(n*100):NaN}
+function fmtDateTime(v){
+  if(!v)return '—';
+  var d=new Date(String(v).replace(' ','T'));
+  if(isNaN(d))d=new Date(v);
+  if(isNaN(d))return String(v);
+  return d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+function fmtTime(v){
+  var d=new Date(String(v||'').replace(' ','T'));if(isNaN(d))d=new Date(v);
+  if(isNaN(d))return String(v||'');
+  return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+}
+function api(url,opts){
+  opts=opts||{};
+  var init={method:opts.method||'GET',headers:{'Accept':'application/json'}};
+  if(opts.body!==undefined){init.headers['Content-Type']='application/json';init.body=JSON.stringify(opts.body)}
+  return fetch(url,init).then(function(r){
+    return r.text().then(function(t){
+      var d=null;try{d=JSON.parse(t)}catch(e){}
+      if(!r.ok)throw new Error((d&&(d.error||d.message))||t.trim()||('Erro '+r.status));
+      return d==null?{}:d;
+    });
+  });
+}
+var METHOD_LABEL={cash:'Dinheiro',pix:'Pix',debit:'Cartão de débito',credit:'Cartão de crédito',voucher:'Vale',fiado:'Fiado',other:'Outro'};
+function methodLabel(m){return METHOD_LABEL[String(m||'').toLowerCase()]||String(m||'—')}
+
+/* ---------- Papéis ---------- */
+function currentUser(){try{return (typeof loggedUser!=='undefined'&&loggedUser)?loggedUser:null}catch(e){return null}}
+function roleLevel(){
+  var u=currentUser();if(!u)return -1;
+  var role=String(u.role||'').toLowerCase();
+  if(u.global_admin||(role==='admin'&&Number(u.company_id||0)===0))return 3; /* master */
+  if(role==='manager'||role==='admin')return 2; /* gerente */
+  if(role==='stockkeeper')return 1; /* operador de estoque: essencial */
+  return 0; /* operador de caixa */
+}
+var VIEW_MIN_LEVEL={
+  'view-sale':0,'view-dashboard':1,'view-productList':1,'stockOps':1,
+  'view-cash':2,'view-quotes':2,'view-suppliers':2,'view-clients':2,
+  'view-productForm':2,'view-recentSales':2,'view-connection':2,
+  'view-users':2,'view-equipment':2,'view-audit':2,
+  'view-dayReport':2,'view-credit':2,'view-pixSettings':2,
+  'view-companies':3
+};
+function applyRoleMenu(){
+  var level=roleLevel();
+  if(level<0)return;
+  $$('.sidebar .nav-button[data-view], .quick-action[data-view]').forEach(function(btn){
+    var min=VIEW_MIN_LEVEL[btn.dataset.view];
+    if(min===undefined)min=2;
+    if(btn.id==='adminLatestMovementNav')min=2;
+    btn.hidden=level<min;
+  });
+  $$('.sidebar .module-menu').forEach(function(group){
+    var anyVisible=Array.prototype.some.call(group.querySelectorAll('.nav-button'),function(b){return !b.hidden});
+    group.hidden=!anyVisible;
+  });
+  /* Auditoria completa só do master; gerente vê Backup. */
+  var auditNav=$('#auditNav');
+  if(auditNav){
+    var label=level>=3?'Auditoria e backup':'Backup';
+    Array.prototype.forEach.call(auditNav.childNodes,function(node){
+      if(node.nodeType===3&&node.textContent.trim())node.textContent=label;
+    });
+  }
+  var auditView=$('#view-audit');
+  if(auditView){
+    var master=level>=3;
+    var h2=auditView.querySelector('h2');if(h2)h2.textContent=master?'Auditoria e backup':'Backup';
+    ['#refreshAudit','#restoreBackupForm'].forEach(function(sel){var el=$(sel);if(el)el.hidden=!master});
+    var tableWrap=auditView.querySelector('.table-wrap');if(tableWrap)tableWrap.hidden=!master;
+    var auditMsg=$('#auditMessage');if(auditMsg&&!master)auditMsg.textContent='';
+  }
+}
+
+/* ---------- QR Code local (sem internet/CDN): modo byte, correção M, versões 1–15 ---------- */
+var QR_M_TABLE=[null,
+ [10,[[1,16]]],[16,[[1,28]]],[26,[[1,44]]],[18,[[2,32]]],[24,[[2,43]]],
+ [16,[[4,27]]],[18,[[4,31]]],[22,[[2,38],[2,39]]],[22,[[3,36],[2,37]]],
+ [26,[[4,43],[1,44]]],[30,[[1,50],[4,51]]],[22,[[6,36],[2,37]]],
+ [22,[[8,37],[1,38]]],[24,[[4,40],[5,41]]],[24,[[5,41],[5,42]]]];
+var QR_ALIGN=[null,[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],
+ [6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70]];
+var QR_REMAINDER=[0,0,7,7,7,7,7,0,0,0,0,0,0,0,3,3];
+var GF_EXP=[],GF_LOG=[];
+(function(){var x=1;for(var i=0;i<255;i++){GF_EXP[i]=x;GF_LOG[x]=i;x<<=1;if(x&0x100)x^=0x11d}for(var j=255;j<512;j++)GF_EXP[j]=GF_EXP[j-255]})();
+function gfMul(a,b){return (a&&b)?GF_EXP[GF_LOG[a]+GF_LOG[b]]:0}
+function rsDivisor(degree){
+  var result=[];for(var i=0;i<degree-1;i++)result.push(0);result.push(1);
+  var root=1;
+  for(var i2=0;i2<degree;i2++){
+    for(var j=0;j<result.length;j++){
+      result[j]=gfMul(result[j],root);
+      if(j+1<result.length)result[j]^=result[j+1];
+    }
+    root=gfMul(root,0x02);
+  }
+  return result;
+}
+function rsRemainder(data,divisor){
+  var result=divisor.map(function(){return 0});
+  data.forEach(function(b){
+    var factor=b^result.shift();result.push(0);
+    divisor.forEach(function(coef,i){result[i]^=gfMul(coef,factor)});
+  });
+  return result;
+}
+function qrDataCodewords(bytes,version){
+  var spec=QR_M_TABLE[version],ecLen=spec[0],groups=spec[1];
+  var dataCw=0;groups.forEach(function(g){dataCw+=g[0]*g[1]});
+  var bits=[];
+  function pushBits(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>>i)&1)}
+  pushBits(0x4,4);pushBits(bytes.length,version<=9?8:16);
+  bytes.forEach(function(b){pushBits(b,8)});
+  var cap=dataCw*8;
+  if(bits.length>cap)return null;
+  pushBits(0,Math.min(4,cap-bits.length));
+  while(bits.length%8)bits.push(0);
+  var pad=[0xec,0x11],pi=0;
+  while(bits.length<cap){pushBits(pad[pi++%2],8)}
+  var codewords=[];
+  for(var i=0;i<bits.length;i+=8){
+    var cw=0;for(var j=0;j<8;j++)cw=(cw<<1)|bits[i+j];
+    codewords.push(cw);
+  }
+  var blocks=[],k=0,divisor=rsDivisor(ecLen);
+  groups.forEach(function(g){
+    for(var n=0;n<g[0];n++){
+      var block=codewords.slice(k,k+g[1]);k+=g[1];
+      blocks.push({data:block,ec:rsRemainder(block,divisor)});
+    }
+  });
+  var out=[],maxData=Math.max.apply(null,blocks.map(function(b){return b.data.length}));
+  for(var i2=0;i2<maxData;i2++)blocks.forEach(function(b){if(i2<b.data.length)out.push(b.data[i2])});
+  for(var i3=0;i3<ecLen;i3++)blocks.forEach(function(b){out.push(b.ec[i3])});
+  return out;
+}
+function qrMatrix(text){
+  var bytes=Array.prototype.slice.call(new TextEncoder().encode(String(text)));
+  var version=0,codewords=null;
+  for(var v=1;v<=15;v++){
+    var spec=QR_M_TABLE[v],dataCw=0;
+    spec[1].forEach(function(g){dataCw+=g[0]*g[1]});
+    if(4+(v<=9?8:16)+bytes.length*8<=dataCw*8){version=v;codewords=qrDataCodewords(bytes,v);break}
+  }
+  if(!codewords)throw new Error('Código Pix longo demais para o QR.');
+  var size=17+4*version;
+  var modules=[],isFunc=[];
+  for(var y=0;y<size;y++){modules.push(new Array(size).fill(0));isFunc.push(new Array(size).fill(false))}
+  function setFunc(x,y,val){if(x>=0&&x<size&&y>=0&&y<size){modules[y][x]=val?1:0;isFunc[y][x]=true}}
+  /* Localizadores + separadores */
+  [[0,0],[size-7,0],[0,size-7]].forEach(function(corner){
+    for(var dy=-1;dy<=7;dy++)for(var dx=-1;dx<=7;dx++){
+      var dist=Math.max(Math.abs(dx-3),Math.abs(dy-3));
+      setFunc(corner[0]+dx,corner[1]+dy,dist!==2&&dist!==4);
+    }
+  });
+  /* Temporização */
+  for(var i=8;i<size-8;i++){setFunc(i,6,i%2===0);setFunc(6,i,i%2===0)}
+  /* Alinhamento */
+  var centers=QR_ALIGN[version];
+  centers.forEach(function(cy){centers.forEach(function(cx){
+    var corner=(cx===centers[0]&&cy===centers[0])||(cx===centers[centers.length-1]&&cy===centers[0])||(cx===centers[0]&&cy===centers[centers.length-1]);
+    if(corner&&centers.length>1)return;
+    for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++)
+      setFunc(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);
+  })});
+  /* Reserva formato/versão + módulo escuro */
+  for(var i2=0;i2<9;i2++){if(i2!==6){setFunc(8,i2,0);setFunc(i2,8,0)}}
+  for(var i3=0;i3<8;i3++){setFunc(size-1-i3,8,0);setFunc(8,size-1-i3,0)}
+  setFunc(8,size-8,1);
+  if(version>=7){
+    var rem=version;
+    for(var i4=0;i4<12;i4++)rem=(rem<<1)^((rem>>>11)*0x1f25);
+    var vbits=(version<<12)|rem;
+    for(var i5=0;i5<18;i5++){
+      var bit=(vbits>>>i5)&1;
+      setFunc(size-11+(i5%3),Math.floor(i5/3),bit);
+      setFunc(Math.floor(i5/3),size-11+(i5%3),bit);
+    }
+  }
+  /* Dados em zigue-zague */
+  var dataBits=[];
+  codewords.forEach(function(cw){for(var i6=7;i6>=0;i6--)dataBits.push((cw>>>i6)&1)});
+  for(var i7=0;i7<QR_REMAINDER[version];i7++)dataBits.push(0);
+  var idx=0;
+  for(var right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(var vert=0;vert<size;vert++){
+      for(var j=0;j<2;j++){
+        var x=right-j;
+        var upward=((right+1)&2)===0;
+        var yy=upward?size-1-vert:vert;
+        if(!isFunc[yy][x]&&idx<dataBits.length)modules[yy][x]=dataBits[idx++];
+      }
+    }
+  }
+  function maskBit(mask,x,y){
+    switch(mask){
+      case 0:return (x+y)%2===0;
+      case 1:return y%2===0;
+      case 2:return x%3===0;
+      case 3:return (x+y)%3===0;
+      case 4:return (Math.floor(y/2)+Math.floor(x/3))%2===0;
+      case 5:return (x*y)%2+(x*y)%3===0;
+      case 6:return ((x*y)%2+(x*y)%3)%2===0;
+      default:return ((x+y)%2+(x*y)%3)%2===0;
+    }
+  }
+  function drawFormat(m,modulesRef){
+    var data=mask; /* nível M = 0 */
+    var rem2=data;
+    for(var i8=0;i8<10;i8++)rem2=(rem2<<1)^((rem2>>>9)*0x537);
+    var bits=((data<<10)|rem2)^0x5412;
+    function gb(i9){return (bits>>>i9)&1}
+    for(var i10=0;i10<=5;i10++)modulesRef[i10][8]=gb(i10);
+    modulesRef[7][8]=gb(6);modulesRef[8][8]=gb(7);modulesRef[8][7]=gb(8);
+    for(var i11=9;i11<15;i11++)modulesRef[8][14-i11]=gb(i11);
+    for(var i12=0;i12<8;i12++)modulesRef[8][size-1-i12]=gb(i12);
+    for(var i13=8;i13<15;i13++)modulesRef[size-15+i13][8]=gb(i13);
+    modulesRef[size-8][8]=1;
+  }
+  function penalty(m){
+    var score=0,x,y;
+    function runScore(line){
+      var s=0,run=1;
+      for(var i14=1;i14<=line.length;i14++){
+        if(i14<line.length&&line[i14]===line[i14-1])run++;
+        else{if(run>=5)s+=run-2;run=1}
+      }
+      return s;
+    }
+    for(y=0;y<size;y++){score+=runScore(m[y]);score+=runScore(m.map(function(row){return row[y]}))}
+    for(y=0;y<size-1;y++)for(x=0;x<size-1;x++)
+      if(m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1])score+=3;
+    var pat1=[1,0,1,1,1,0,1,0,0,0,0],pat2=[0,0,0,0,1,0,1,1,1,0,1];
+    function patScore(line){
+      var s=0;
+      for(var i15=0;i15+11<=line.length;i15++){
+        var a=true,b=true;
+        for(var j2=0;j2<11;j2++){if(line[i15+j2]!==pat1[j2])a=false;if(line[i15+j2]!==pat2[j2])b=false}
+        if(a||b)s+=40;
+      }
+      return s;
+    }
+    for(y=0;y<size;y++){score+=patScore(m[y]);score+=patScore(m.map(function(row){return row[y]}))}
+    var dark=0;m.forEach(function(row){row.forEach(function(c){dark+=c})});
+    var pct=dark*100/(size*size);
+    score+=Math.floor(Math.abs(pct-50)/5)*10;
+    return score;
+  }
+  var best=null,bestScore=Infinity;
+  for(var mask=0;mask<8;mask++){
+    var copy=modules.map(function(row){return row.slice()});
+    for(var y2=0;y2<size;y2++)for(var x2=0;x2<size;x2++)
+      if(!isFunc[y2][x2]&&maskBit(mask,x2,y2))copy[y2][x2]^=1;
+    drawFormat(mask,copy);
+    var sc=penalty(copy);
+    if(sc<bestScore){bestScore=sc;best=copy}
+  }
+  return {modules:best,version:version,size:size};
+}
+function drawQr(canvas,text){
+  var qr=qrMatrix(text),quiet=4,scale=8;
+  var px=(qr.size+quiet*2)*scale;
+  canvas.width=px;canvas.height=px;
+  var ctx=canvas.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,px,px);
+  ctx.fillStyle='#081a38';
+  for(var y=0;y<qr.size;y++)for(var x=0;x<qr.size;x++)
+    if(qr.modules[y][x])ctx.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale);
+  canvas.dataset.qrVersion=String(qr.version);
+  return qr;
+}
+
+/* ---------- 1. Busca por nome no campo de código ---------- */
+function addProductToCart(p){
+  var qtyInput=$('#addItem [name="qty"]');
+  var qty=Number(qtyInput&&qtyInput.value)||1;
+  if(!isFinite(qty)||qty<=0)qty=1;
+  try{
+    var existing=cart.find(function(x){return Number(x.id)===Number(p.id)});
+    if(existing)existing.qty+=qty;
+    else cart.push({id:p.id,code:p.code,name:p.name,price_cents:p.price_cents,stock:p.stock,qty:qty});
+    renderCart();
+  }catch(e){return false}
+  var form=$('#addItem');if(form){form.reset();if(form.elements.qty)form.elements.qty.value='1'}
+  var msg=$('#saleMessage');if(msg)msg.textContent='';
+  var code=$('#scanCode');if(code)code.focus();
+  return true;
+}
+(function setupNameSearch(){
+  var input=$('#scanCode'),form=$('#addItem');
+  if(!input||!form)return;
+  var drop=document.createElement('div');
+  drop.id='r3SearchDrop';drop.hidden=true;drop.setAttribute('role','listbox');
+  form.appendChild(drop);
+  var results=[],active=-1,seq=0,timer=null;
+  function hide(){drop.hidden=true;results=[];active=-1}
+  function stockChip(stock){
+    var n=Number(stock)||0;
+    var cls=n<=0?'r3-zero':(n<=5?'r3-low':'');
+    var label=n<=0?'sem estoque':'estoque '+n.toLocaleString('pt-BR');
+    return '<span class="r3-stock-chip '+cls+'">'+label+'</span>';
+  }
+  function render(){
+    if(!results.length){hide();return}
+    drop.innerHTML='<div class="r3-search-head">Produtos encontrados · ↑ ↓ e Enter para adicionar</div>'+
+      results.map(function(p,i){
+        return '<button type="button" class="r3-search-item'+(i===active?' r3-active':'')+'" data-r3-search="'+i+'" role="option">'+
+          '<span class="r3-si-name"><strong>'+escR(p.name)+'</strong><small>código '+escR(p.code)+'</small></span>'+
+          stockChip(p.stock)+'<span class="r3-si-price">'+brlR(p.price_cents)+'</span></button>';
+      }).join('');
+    var formRect=form.getBoundingClientRect(),inputRect=input.getBoundingClientRect();
+    drop.style.left=(inputRect.left-formRect.left)+'px';
+    drop.style.top=(inputRect.bottom-formRect.top+6)+'px';
+    drop.style.width=Math.max(inputRect.width,380)+'px';
+    drop.hidden=false;
+    Array.prototype.forEach.call(drop.querySelectorAll('[data-r3-search]'),function(btn){
+      btn.addEventListener('mousedown',function(e){
+        e.preventDefault();
+        var p=results[Number(btn.dataset.r3Search)];
+        hide();if(p)addProductToCart(p);
+      });
+    });
+  }
+  function localFallback(q){
+    try{
+      var norm=function(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')};
+      var nq=norm(q);
+      return products.filter(function(p){return p.active!==false&&norm(p.name).indexOf(nq)>=0}).slice(0,8);
+    }catch(e){return []}
+  }
+  function search(q){
+    var mySeq=++seq;
+    api('/api/products/search?q='+encodeURIComponent(q)).then(function(data){
+      if(mySeq!==seq)return;
+      results=Array.isArray(data)?data.slice(0,8):[];
+      active=-1;render();
+    }).catch(function(){
+      if(mySeq!==seq)return;
+      results=localFallback(q);active=-1;render();
+    });
+  }
+  input.addEventListener('input',function(){
+    var q=input.value.trim();
+    clearTimeout(timer);
+    if(q.length<2||!/[A-Za-zÀ-ÿ]/.test(q)){hide();return}
+    timer=setTimeout(function(){search(q)},180);
+  });
+  input.addEventListener('keydown',function(e){
+    if(drop.hidden||!results.length)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      active=e.key==='ArrowDown'
+        ?Math.min(results.length-1,active+1)
+        :Math.max(0,active-1);
+      render();
+    }else if(e.key==='Escape'){
+      hide();
+    }else if(e.key==='Enter'){
+      var exact=null;
+      try{
+        var q=input.value.trim().toLowerCase();
+        exact=products.find(function(p){return p.code.toLowerCase()===q||String(p.barcode||'').toLowerCase()===q});
+      }catch(err){}
+      if(active>=0){e.preventDefault();e.stopPropagation();var p=results[active];hide();addProductToCart(p)}
+      else if(!exact){e.preventDefault();e.stopPropagation();var p2=results[0];hide();addProductToCart(p2)}
+      /* código exato/leitor: Enter segue o fluxo atual do formulário */
+    }
+  },true);
+  input.addEventListener('blur',function(){setTimeout(hide,150)});
+})();
+
+/* ---------- 2 + 5. Pagamento: Pix com QR e Fiado (tecla 6) ---------- */
+var pixSettingsCache=null;
+function saleTotalCents(){
+  try{return Math.max(0,cartSubtotal()-currentDiscount())}catch(e){return 0}
+}
+function methodAmountCents(method){
+  var total=saleTotalCents(),sel=$('#payment');
+  if(!sel)return 0;
+  var split=$('#splitPayment')&&$('#splitPayment').checked;
+  var second=Math.round(Number(($('#payment2Amount')||{}).value||0)*100);
+  if(sel.value===method)return split?Math.max(0,total-second):total;
+  if(split&&$('#payment2')&&$('#payment2').value===method)return second;
+  return 0;
+}
+function selectedCustomerId(){var s=$('#saleCustomer');return s?Number(s.value||0):0}
+function selectedCustomerName(){
+  var s=$('#saleCustomer');
+  return s&&s.selectedOptions[0]?s.selectedOptions[0].textContent:'Consumidor não identificado';
+}
+(function setupPaymentExtras(){
+  var modal=$('#paymentModal'),sel=$('#payment');
+  if(!modal||!sel)return;
+  var box=modal.querySelector('.payment-box');
+  var options=modal.querySelector('.payment-options');
+  /* Botão 6 - Fiado */
+  if(!sel.querySelector('option[value="fiado"]')){
+    var opt=document.createElement('option');opt.value='fiado';opt.textContent='Fiado';sel.appendChild(opt);
+  }
+  var fiadoBtn=document.createElement('button');
+  fiadoBtn.type='button';fiadoBtn.className='payment-option';fiadoBtn.dataset.pay='fiado';
+  fiadoBtn.innerHTML='<kbd>6</kbd> Fiado';
+  if(options)options.appendChild(fiadoBtn);
+  function syncOptionStyles(){
+    Array.prototype.forEach.call(modal.querySelectorAll('.payment-option'),function(b){
+      b.classList.toggle('selected',b.dataset.pay===sel.value);
+    });
+  }
+  fiadoBtn.addEventListener('click',function(){
+    sel.value='fiado';
+    sel.dispatchEvent(new Event('change',{bubbles:true}));
+    syncOptionStyles();syncPanels();
+  });
+  /* Painel Pix */
+  var pixPanel=document.createElement('div');
+  pixPanel.id='r3PixPanel';pixPanel.hidden=true;
+  pixPanel.innerHTML=
+    '<div class="r3-pix-flex">'+
+      '<div class="r3-pix-qr"><canvas id="r3PixCanvas" width="216" height="216" aria-label="QR Code Pix"></canvas></div>'+
+      '<div class="r3-pix-side"><h4>Pague com Pix</h4>'+
+      '<p id="r3PixReceiver">Aponte a câmera do banco para o QR Code.</p>'+
+      '<div class="r3-pix-amount" id="r3PixAmount">R$ 0,00</div>'+
+      '<button type="button" class="r3-btn r3-ghost" id="r3PixCopy" style="margin-top:14px">Copiar código Pix</button>'+
+      '<p class="r3-msg" id="r3PixMsg" role="status"></p></div></div>';
+  /* Painel Fiado */
+  var fiadoPanel=document.createElement('div');
+  fiadoPanel.id='r3FiadoPanel';fiadoPanel.hidden=true;
+  fiadoPanel.innerHTML=
+    '<h4 style="font-family:Georgia,serif;color:#081a38;margin:0 0 6px;font-size:20px">Fiado</h4>'+
+    '<p id="r3FiadoInfo" style="margin:0 0 12px;font-size:14.5px;color:#486583"></p>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
+    '<button type="button" class="r3-btn r3-ghost" id="r3FiadoPickCustomer">Selecionar cliente</button>'+
+    '<button type="button" class="r3-btn r3-ghost" id="r3FiadoNewCustomer">＋ Novo cliente</button></div>';
+  var anchor=$('#cashTenderWrap');
+  if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(pixPanel,anchor.nextSibling);anchor.parentNode.insertBefore(fiadoPanel,pixPanel.nextSibling)}
+  else if(box){box.appendChild(pixPanel);box.appendChild(fiadoPanel)}
+  $('#r3FiadoPickCustomer').addEventListener('click',function(){
+    var details=modal.querySelector('.payment-more');if(details)details.open=true;
+    var btn=$('#openSaleCustomer');if(btn)btn.click();
+  });
+  $('#r3FiadoNewCustomer').addEventListener('click',function(){
+    var btn=$('#openNewSaleCustomer');if(btn)btn.click();
+  });
+  var pixPayload='';
+  $('#r3PixCopy').addEventListener('click',function(){
+    var btn=this,msg=$('#r3PixMsg');
+    function done(){btn.textContent='Copiado!';setTimeout(function(){btn.textContent='Copiar código Pix'},1600)}
+    function fallback(){var ta=document.createElement('textarea');ta.value=pixPayload;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){msg.className='r3-msg r3-err';msg.textContent='Não foi possível copiar.'}ta.remove()}
+    if(!pixPayload)return;
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(pixPayload).then(done).catch(fallback);
+    }else fallback();
+  });
+  var pixSeq=0;
+  function refreshPix(){
+    var amount=methodAmountCents('pix');
+    var msg=$('#r3PixMsg');
+    if(amount<=0){pixPanel.hidden=true;return}
+    pixPanel.hidden=false;
+    $('#r3PixAmount').textContent=brlR(amount);
+    var mySeq=++pixSeq;
+    msg.className='r3-msg';msg.textContent='Gerando QR Code…';
+    var settingsPromise=pixSettingsCache
+      ?Promise.resolve(pixSettingsCache)
+      :api('/api/settings/pix').then(function(s){pixSettingsCache=s||{};return pixSettingsCache}).catch(function(){return {}});
+    settingsPromise.then(function(settings){
+      if(mySeq!==pixSeq)return null;
+      if(!settings||!String(settings.pix_key||'').trim()){
+        /* Sem chave configurada: fluxo atual, sem QR. */
+        pixPanel.hidden=true;box.classList.remove('r3-compact');
+        return null;
+      }
+      $('#r3PixReceiver').textContent='Recebedor: '+(settings.pix_name||'loja')+(settings.pix_city?' · '+settings.pix_city:'')+'. Aponte a câmera do banco.';
+      return api('/api/pix/payload?amount_cents='+encodeURIComponent(amount));
+    }).then(function(data){
+      if(!data||mySeq!==pixSeq)return;
+      var payload=data.payload||'';
+      if(!payload)throw new Error('O servidor não gerou o código Pix.');
+      drawQr($('#r3PixCanvas'),payload);
+      pixPayload=payload;
+      msg.className='r3-msg';msg.textContent='';
+      box.classList.add('r3-compact');
+    }).catch(function(err){
+      if(mySeq!==pixSeq)return;
+      msg.className='r3-msg r3-err';
+      msg.textContent='Não foi possível gerar o QR Code: '+(err.message||err)+' Receba o Pix como hoje.';
+    });
+  }
+  function refreshFiado(){
+    var on=sel.value==='fiado';
+    fiadoPanel.hidden=!on;
+    if(!on)return;
+    var info=$('#r3FiadoInfo'),cid=selectedCustomerId();
+    if(cid>0){
+      info.innerHTML='<span class="r3-fiado-ok">Cliente: '+escR(selectedCustomerName())+'</span> — o valor de <b>'+
+        brlR(methodAmountCents('fiado'))+'</b> entra no fiado dele ao confirmar.';
+    }else{
+      info.innerHTML='<span class="r3-fiado-warn">Fiado exige cliente.</span> Selecione ou cadastre o cliente para continuar.';
+    }
+    var receipt=$('#receiptPayment');if(receipt)receipt.textContent='Fiado';
+  }
+  function syncPanels(){
+    syncOptionStyles();
+    if(sel.value!=='pix'&&methodAmountCents('pix')<=0){pixPanel.hidden=true;box.classList.remove('r3-compact')}
+    else if(!modal.hidden)refreshPix();
+    refreshFiado();
+  }
+  sel.addEventListener('change',syncPanels);
+  ['#discount','#payment2Amount'].forEach(function(s){
+    var el=$(s);if(el)el.addEventListener('input',function(){setTimeout(syncPanels,60)});
+  });
+  ['#splitPayment','#payment2','#saleCustomer'].forEach(function(s){
+    var el=$(s);if(el)el.addEventListener('change',function(){setTimeout(syncPanels,60)});
+  });
+  new MutationObserver(function(){if(!modal.hidden)setTimeout(syncPanels,30)})
+    .observe(modal,{attributes:true,attributeFilter:['hidden']});
+  var totalEl=$('#total');
+  if(totalEl)new MutationObserver(function(){if(!modal.hidden&&(sel.value==='pix'||sel.value==='fiado'))setTimeout(syncPanels,60)})
+    .observe(totalEl,{childList:true,characterData:true,subtree:true});
+  /* Tecla 6 = Fiado (1–5 seguem na camada anterior) */
+  document.addEventListener('keydown',function(e){
+    if(modal.hidden||e.key!=='6')return;
+    var tag=(e.target.tagName||'').toLowerCase();
+    if(tag==='input'||tag==='select'||tag==='textarea')return;
+    e.preventDefault();
+    sel.value='fiado';
+    sel.dispatchEvent(new Event('change',{bubbles:true}));
+    syncPanels();
+  },true);
+  /* Fiado exige cliente; registra no /api/credit após a venda concluída */
+  var pendingFiado=null;
+  var finishBtn=$('#finishSale');
+  if(finishBtn)finishBtn.addEventListener('click',function(e){
+    if(sel.value!=='fiado'){pendingFiado=null;return}
+    var cid=selectedCustomerId();
+    if(cid<=0){
+      e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+      refreshFiado();
+      var msg=$('#saleMessage');
+      if(msg)msg.textContent='Fiado exige cliente selecionado ou cadastrado.';
+      var details=modal.querySelector('.payment-more');if(details)details.open=true;
+      return;
+    }
+    pendingFiado={customer_id:cid,amount_cents:methodAmountCents('fiado')};
+  },true);
+  document.addEventListener('sale-completed',function(){
+    if(!pendingFiado||pendingFiado.amount_cents<=0){pendingFiado=null;return}
+    var credit=pendingFiado;pendingFiado=null;
+    api('/api/credit',{method:'POST',body:credit}).then(function(){
+      var msg=$('#saleMessage');
+      if(msg)msg.textContent+=' Fiado de '+brlR(credit.amount_cents)+' registrado.';
+    }).catch(function(err){
+      alert('A venda foi concluída, mas o fiado NÃO foi registrado: '+(err.message||err)+
+        '\nAnote o valor de '+brlR(credit.amount_cents)+' e registre na tela Fiado.');
+    });
+  });
+})();
+
+/* ---------- Telas novas: Relatório do dia, Fiado, Chave Pix ---------- */
+function makeView(id,html){
+  var main=$('#mainContent');if(!main||document.getElementById(id))return null;
+  var section=document.createElement('section');
+  section.id=id;section.className='app-view';section.hidden=true;
+  section.innerHTML=html;
+  main.appendChild(section);
+  return section;
+}
+function addNavButton(view,label,icon){
+  var group=$('#moduleAdminSales .module-items')||$('.sidebar');
+  if(!group||$('.sidebar [data-view="'+view+'"]'))return null;
+  var btn=document.createElement('button');
+  btn.type='button';btn.className='nav-button';btn.dataset.view=view;btn.title=label;
+  btn.innerHTML='<span class="nav-icon" aria-hidden="true"><img src="/icon-'+icon+'.webp" alt="" loading="lazy" '+
+    'style="width:100%;height:100%;object-fit:cover;display:block;border-radius:8px"></span>'+escR(label);
+  group.appendChild(btn);
+  btn.addEventListener('click',function(){
+    if(roleLevel()<(VIEW_MIN_LEVEL[view]||2))return;
+    try{activateView(view,btn)}catch(e){
+      $$('.app-view').forEach(function(v){v.hidden=v.id!==view});
+      $$('.nav-button').forEach(function(b){b.classList.toggle('active',b===btn)});
+    }
+    if(view==='view-dayReport')loadDayReport(true);
+    if(view==='view-credit')loadCredit();
+    if(view==='view-pixSettings')loadPixSettings();
+  });
+  return btn;
+}
+makeView('view-dayReport',
+  '<div class="page-heading"><div><span class="eyebrow">GERÊNCIA</span><h2>Relatório do dia</h2>'+
+  '<p class="muted" id="r3ReportDate">Movimento de hoje na loja.</p></div>'+
+  '<button type="button" class="r3-btn r3-ghost" id="r3ReportRefresh">Atualizar</button></div>'+
+  '<div class="r3-hero-cards">'+
+    '<div class="r3-hero-card"><small>Vendido hoje</small><strong id="r3RepTotal">—</strong><span id="r3RepCount">— vendas</span></div>'+
+    '<div class="r3-hero-card"><small>Ticket médio</small><strong id="r3RepTicket">—</strong><span>por venda</span></div>'+
+    '<div class="r3-hero-card"><small>Mais vendido</small><strong id="r3RepTop" style="font-size:22px">—</strong><span id="r3RepTopQty"></span></div>'+
+    '<div class="r3-hero-card"><small>Estoque acabando</small><strong id="r3RepLowCount">—</strong><span>produtos no fim</span></div>'+
+  '</div>'+
+  '<div class="r3-two-col">'+
+    '<section class="r3-panel"><h3>Por forma de pagamento</h3><p class="r3-sub">Como o dinheiro entrou hoje.</p>'+
+    '<div id="r3RepMethods"><p class="r3-empty">Carregando…</p></div></section>'+
+    '<section class="r3-panel"><h3>Estoque acabando</h3><p class="r3-sub">Repor antes de faltar na prateleira.</p>'+
+    '<div class="r3-low-list" id="r3RepLow"><p class="r3-empty">Carregando…</p></div></section>'+
+  '</div><p class="r3-msg" id="r3ReportMsg" role="status"></p>');
+makeView('view-credit',
+  '<div class="page-heading"><div><span class="eyebrow">GERÊNCIA</span><h2>Fiado</h2>'+
+  '<p class="muted">Saldo de cada cliente e registro de pagamento.</p></div>'+
+  '<button type="button" class="r3-btn r3-ghost" id="r3CreditRefresh">Atualizar</button></div>'+
+  '<div class="r3-hero-cards">'+
+    '<div class="r3-hero-card"><small>Total a receber</small><strong id="r3CreditTotal">—</strong><span id="r3CreditCount"></span></div>'+
+  '</div>'+
+  '<div class="r3-two-col">'+
+    '<section class="r3-panel"><h3>Quem está devendo</h3><p class="r3-sub">Maior saldo primeiro.</p>'+
+    '<div id="r3CreditList"><p class="r3-empty">Carregando…</p></div></section>'+
+    '<section class="r3-panel"><h3>Registrar pagamento</h3><p class="r3-sub">Cliente pagou parte ou tudo? Lance aqui.</p>'+
+    '<form id="r3CreditPayForm" class="r3-grid" style="grid-template-columns:1fr">'+
+      '<label class="r3-field">Cliente<select id="r3CreditCustomer" required></select></label>'+
+      '<label class="r3-field">Valor recebido (R$)<input id="r3CreditAmount" inputmode="decimal" placeholder="0,00" required></label>'+
+      '<label class="r3-field">Forma de pagamento<select id="r3CreditMethod">'+
+        '<option value="cash">Dinheiro</option><option value="pix">Pix</option>'+
+        '<option value="debit">Cartão de débito</option><option value="credit">Cartão de crédito</option></select></label>'+
+      '<button type="submit" class="r3-btn r3-gold">Registrar pagamento</button>'+
+    '</form><p class="r3-msg" id="r3CreditMsg" role="status"></p></section>'+
+  '</div>');
+makeView('view-pixSettings',
+  '<div class="page-heading"><div><span class="eyebrow">GERÊNCIA</span><h2>Chave Pix da loja</h2>'+
+  '<p class="muted">Com a chave configurada, o pagamento Pix mostra QR Code e copia-e-cola na frente de caixa.</p></div></div>'+
+  '<section class="r3-panel" style="max-width:720px"><h3>Dados do recebedor</h3>'+
+  '<p class="r3-sub">Começa vazio: sem chave, o Pix continua do jeito atual, sem QR Code. '+
+  'Confira nome e cidade como aparecem no seu banco.</p>'+
+  '<form id="r3PixForm" class="r3-grid">'+
+    '<label class="r3-field" style="grid-column:1/-1">Chave Pix<input id="r3PixKey" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" autocomplete="off"></label>'+
+    '<label class="r3-field">Nome do recebedor<input id="r3PixName" placeholder="Nome da loja ou do titular" maxlength="60"></label>'+
+    '<label class="r3-field">Cidade<input id="r3PixCity" placeholder="Ex.: Manaus" maxlength="40"></label>'+
+    '<div style="grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap">'+
+    '<button type="submit" class="r3-btn r3-gold">Salvar chave Pix</button></div>'+
+  '</form><p class="r3-msg" id="r3PixSettingsMsg" role="status"></p></section>');
+addNavButton('view-dayReport','Relatório do dia','grafico');
+addNavButton('view-credit','Fiado','recibo');
+addNavButton('view-pixSettings','Chave Pix','gaveta');
+
+/* ---------- 4 + 8. Relatório do dia e visão geral ---------- */
+var dayReportCache=null,dayReportAt=0;
+function renderDayReport(data){
+  if(!data)return;
+  var low=Array.isArray(data.low_stock)?data.low_stock:[];
+  var set=function(sel,txt){var el=$(sel);if(el)el.textContent=txt};
+  var dateLabel=data.date?fmtDateTime(data.date).slice(0,10):'';
+  set('#r3ReportDate','Movimento de hoje'+(dateLabel?' · '+dateLabel:'')+'.');
+  set('#r3RepTotal',brlR(data.total_cents));
+  set('#r3RepCount',(Number(data.count)||0)+' venda'+(Number(data.count)===1?'':'s'));
+  set('#r3RepTicket',brlR(data.ticket_cents));
+  if(data.top_product&&data.top_product.name){
+    set('#r3RepTop',data.top_product.name);
+    set('#r3RepTopQty',(Number(data.top_product.qty)||0).toLocaleString('pt-BR')+' un. vendidas');
+  }else{set('#r3RepTop','—');set('#r3RepTopQty','nenhuma venda ainda')}
+  set('#r3RepLowCount',String(low.length));
+  var methods=Array.isArray(data.by_method)?data.by_method:[];
+  var methodsBox=$('#r3RepMethods');
+  if(methodsBox){
+    methodsBox.innerHTML=methods.length
+      ?'<table class="r3-table"><thead><tr><th>Forma</th><th class="r3-num">Vendas</th><th class="r3-num">Total</th></tr></thead><tbody>'+
+        methods.map(function(m){
+          return '<tr><td><strong>'+escR(methodLabel(m.method))+'</strong></td><td class="r3-num">'+
+            (Number(m.count)||0)+'</td><td class="r3-num"><strong>'+brlR(m.total_cents)+'</strong></td></tr>';
+        }).join('')+'</tbody></table>'
+      :'<p class="r3-empty">Nenhuma venda registrada hoje ainda.</p>';
+  }
+  var lowBox=$('#r3RepLow');
+  if(lowBox){
+    lowBox.innerHTML=low.length
+      ?low.map(function(p){
+          var n=Number(p.stock)||0;
+          return '<div class="r3-low-item"><span>'+escR(p.name)+'</span>'+
+            '<span class="r3-stock-chip '+(n<=0?'r3-zero':'r3-low')+'">estoque '+n.toLocaleString('pt-BR')+'</span></div>';
+        }).join('')
+      :'<p class="r3-empty">Nenhum produto acabando. Estoque tranquilo.</p>';
+  }
+  /* Visão geral: números do dia no lugar dos cartões antigos */
+  set('#r3DashSalesValue',brlR(data.total_cents));
+  set('#r3DashSalesSub',(Number(data.count)||0)+' vendas · ticket médio '+brlR(data.ticket_cents));
+  set('#r3DashLowValue',String(low.length));
+  set('#r3DashLowSub',low.length
+    ?low.slice(0,3).map(function(p){return p.name}).join(' · ')+(low.length>3?'…':'')
+    :'nenhum produto acabando');
+}
+function loadDayReport(force){
+  if(roleLevel()<2)return Promise.resolve(null);
+  if(!force&&dayReportCache&&Date.now()-dayReportAt<15000)return Promise.resolve(dayReportCache);
+  return api('/api/reports/day').then(function(data){
+    dayReportCache=data;dayReportAt=Date.now();
+    renderDayReport(data);
+    var msg=$('#r3ReportMsg');if(msg){msg.className='r3-msg';msg.textContent=''}
+    return data;
+  }).catch(function(err){
+    var msg=$('#r3ReportMsg');
+    if(msg){msg.className='r3-msg r3-err';msg.textContent='Não foi possível carregar o relatório: '+(err.message||err)}
+    return null;
+  });
+}
+(function setupDashboardCards(){
+  var cards=$$('.dashboard-stats .stat-card');
+  cards.forEach(function(card){
+    var text=card.textContent||'';
+    if(/Ambiente de trabalho/.test(text)){
+      card.innerHTML='<div class="stat-top"><span class="stat-icon" aria-hidden="true"><img src="/icon-grafico.webp" alt=""></span>'+
+        '<span class="stat-caption">HOJE</span></div><div class="muted">Vendas de hoje</div>'+
+        '<div class="value" id="r3DashSalesValue">—</div><small id="r3DashSalesSub">carregando o dia…</small>';
+    }else if(/Situação fiscal/.test(text)){
+      card.innerHTML='<div class="stat-top"><span class="stat-icon" aria-hidden="true"><img src="/icon-estoque.webp" alt=""></span>'+
+        '<span class="stat-caption">ESTOQUE</span></div><div class="muted">Estoque acabando</div>'+
+        '<div class="value" id="r3DashLowValue">—</div><small id="r3DashLowSub">carregando…</small>';
+    }
+  });
+  var refresh=$('#r3ReportRefresh');
+  if(refresh)refresh.addEventListener('click',function(){loadDayReport(true)});
+  document.addEventListener('sale-completed',function(){dayReportAt=0;setTimeout(function(){loadDayReport(true)},400)});
+})();
+
+/* ---------- 5. Tela Fiado ---------- */
+function loadCredit(){
+  var list=$('#r3CreditList'),msg=$('#r3CreditMsg');
+  return api('/api/credit').then(function(rows){
+    rows=(Array.isArray(rows)?rows:[]).slice().sort(function(a,b){
+      return (Number(b.balance_cents)||0)-(Number(a.balance_cents)||0);
+    });
+    return rows;
+  }).catch(function(err){
+    if(list)list.innerHTML='<p class="r3-empty">Não foi possível carregar o fiado.</p>';
+    if(msg){msg.className='r3-msg r3-err';msg.textContent=err.message||String(err)}
+    return [];
+  }).then(function(rows){
+    var owing=rows.filter(function(r){return Number(r.balance_cents)>0});
+    var total=owing.reduce(function(n,r){return n+(Number(r.balance_cents)||0)},0);
+    var totalEl=$('#r3CreditTotal');if(totalEl)totalEl.textContent=brlR(total);
+    var countEl=$('#r3CreditCount');
+    if(countEl)countEl.textContent=owing.length?owing.length+' cliente(s) devendo':'ninguém devendo';
+    if(list){
+      list.innerHTML=owing.length
+        ?'<table class="r3-table"><thead><tr><th>Cliente</th><th class="r3-num">Saldo</th><th></th></tr></thead><tbody>'+
+          owing.map(function(r){
+            return '<tr><td><strong>'+escR(r.customer_name||('Cliente '+r.customer_id))+'</strong></td>'+
+              '<td class="r3-num"><strong>'+brlR(r.balance_cents)+'</strong></td>'+
+              '<td class="r3-num"><button type="button" class="r3-btn r3-ghost" data-r3-credit-pay="'+escR(r.customer_id)+
+              '" data-r3-credit-balance="'+escR(r.balance_cents)+'">Registrar pagamento</button></td></tr>';
+          }).join('')+'</tbody></table>'
+        :'<p class="r3-empty">Nenhum fiado em aberto. Todo mundo em dia.</p>';
+      Array.prototype.forEach.call(list.querySelectorAll('[data-r3-credit-pay]'),function(btn){
+        btn.addEventListener('click',function(){
+          var sel=$('#r3CreditCustomer'),amount=$('#r3CreditAmount');
+          if(sel)sel.value=btn.dataset.r3CreditPay;
+          if(amount){amount.value=(Number(btn.dataset.r3CreditBalance)/100).toFixed(2).replace('.',',');amount.focus();amount.select()}
+        });
+      });
+    }
+    var sel=$('#r3CreditCustomer');
+    if(sel){
+      var previous=sel.value;
+      sel.innerHTML=owing.length
+        ?owing.map(function(r){
+            return '<option value="'+escR(r.customer_id)+'">'+escR(r.customer_name||('Cliente '+r.customer_id))+
+              ' — '+brlR(r.balance_cents)+'</option>';
+          }).join('')
+        :'<option value="">Nenhum cliente devendo</option>';
+      if(previous&&Array.prototype.some.call(sel.options,function(o){return o.value===previous}))sel.value=previous;
+    }
+    return rows;
+  });
+}
+(function setupCreditForm(){
+  var form=$('#r3CreditPayForm');
+  if(form)form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var msg=$('#r3CreditMsg');
+    var customerId=Number(($('#r3CreditCustomer')||{}).value||0);
+    var amount=parseMoney(($('#r3CreditAmount')||{}).value);
+    var method=($('#r3CreditMethod')||{}).value||'cash';
+    if(customerId<=0){msg.className='r3-msg r3-err';msg.textContent='Selecione o cliente.';return}
+    if(!isFinite(amount)||amount<=0){msg.className='r3-msg r3-err';msg.textContent='Informe um valor maior que zero.';return}
+    api('/api/credit/payments',{method:'POST',body:{customer_id:customerId,amount_cents:amount,method:method}})
+      .then(function(){
+        msg.className='r3-msg r3-ok';
+        msg.textContent='Pagamento de '+brlR(amount)+' registrado ('+methodLabel(method)+').';
+        $('#r3CreditAmount').value='';
+        return loadCredit();
+      }).catch(function(err){
+        msg.className='r3-msg r3-err';msg.textContent='Não foi possível registrar: '+(err.message||err);
+      });
+  });
+  var refresh=$('#r3CreditRefresh');
+  if(refresh)refresh.addEventListener('click',loadCredit);
+})();
+
+/* ---------- 2. Configuração da chave Pix ---------- */
+function loadPixSettings(){
+  var msg=$('#r3PixSettingsMsg');
+  return api('/api/settings/pix').then(function(s){
+    s=s||{};pixSettingsCache=s;
+    if($('#r3PixKey'))$('#r3PixKey').value=s.pix_key||'';
+    if($('#r3PixName'))$('#r3PixName').value=s.pix_name||'';
+    if($('#r3PixCity'))$('#r3PixCity').value=s.pix_city||'';
+    if(msg){
+      msg.className='r3-msg';
+      msg.textContent=String(s.pix_key||'').trim()
+        ?'Chave configurada: o QR Code já aparece no pagamento Pix.'
+        :'Nenhuma chave configurada ainda.';
+    }
+    return s;
+  }).catch(function(err){
+    if(msg){msg.className='r3-msg r3-err';msg.textContent='Não foi possível carregar: '+(err.message||err)}
+    return null;
+  });
+}
+(function setupPixForm(){
+  var form=$('#r3PixForm');
+  if(!form)return;
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var msg=$('#r3PixSettingsMsg');
+    var body={
+      pix_key:($('#r3PixKey').value||'').trim(),
+      pix_name:($('#r3PixName').value||'').trim(),
+      pix_city:($('#r3PixCity').value||'').trim()
+    };
+    if(body.pix_key&&(!body.pix_name||!body.pix_city)){
+      msg.className='r3-msg r3-err';
+      msg.textContent='Informe também nome do recebedor e cidade, como no banco.';
+      return;
+    }
+    api('/api/settings/pix',{method:'POST',body:body}).then(function(){
+      pixSettingsCache=body;
+      msg.className='r3-msg r3-ok';
+      msg.textContent=body.pix_key
+        ?'Chave Pix salva. O QR Code aparece no próximo pagamento Pix.'
+        :'Chave Pix removida. O Pix volta ao fluxo sem QR Code.';
+    }).catch(function(err){
+      msg.className='r3-msg r3-err';msg.textContent='Não foi possível salvar: '+(err.message||err);
+    });
+  });
+})();
+
+/* ---------- 3. Sangria e reforço no controle de caixa ---------- */
+function loadCashMovements(){
+  var list=$('#r3MovementsList');
+  if(!list)return Promise.resolve([]);
+  return api('/api/cash/movements').then(function(rows){
+    rows=Array.isArray(rows)?rows:[];
+    list.innerHTML=rows.length
+      ?'<table class="r3-table"><thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th class="r3-num">Valor</th></tr></thead><tbody>'+
+        rows.map(function(m){
+          var isSangria=String(m.type||'').toLowerCase()==='sangria';
+          return '<tr><td>'+escR(fmtTime(m.created_at||m.time||''))+'</td>'+
+            '<td><strong style="color:'+(isSangria?'#b3261e':'#1e7d32')+'">'+(isSangria?'Sangria':'Reforço')+'</strong></td>'+
+            '<td>'+escR(m.reason||'—')+'</td>'+
+            '<td class="r3-num"><strong>'+(isSangria?'− ':'+ ')+brlR(m.amount_cents)+'</strong></td></tr>';
+        }).join('')+'</tbody></table>'
+      :'<p class="r3-empty">Nenhuma sangria ou reforço hoje.</p>';
+    return rows;
+  }).catch(function(err){
+    list.innerHTML='<p class="r3-empty">Não foi possível carregar as movimentações: '+escR(err.message||err)+'</p>';
+    return [];
+  });
+}
+(function setupCashMovements(){
+  var cashView=$('#view-cash');
+  if(!cashView)return;
+  var panel=document.createElement('section');
+  panel.className='r3-panel';panel.id='r3MovementsPanel';panel.style.marginTop='22px';
+  panel.innerHTML='<h3>Sangria e reforço</h3>'+
+    '<p class="r3-sub">Sangria retira dinheiro da gaveta (ex.: depósito no banco). Reforço coloca troco.</p>'+
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">'+
+    '<button type="button" class="r3-btn" id="r3SangriaBtn">− Sangria</button>'+
+    '<button type="button" class="r3-btn r3-gold" id="r3ReforcoBtn">＋ Reforço</button></div>'+
+    '<div id="r3MovementsList"><p class="r3-empty">Carregando movimentações do dia…</p></div>'+
+    '<p class="r3-msg" id="r3MovementsMsg" role="status"></p>';
+  cashView.appendChild(panel);
+  var modal=document.createElement('div');
+  modal.className='r3-modal';modal.id='r3MovementModal';modal.hidden=true;
+  modal.innerHTML='<form class="r3-modal-box" id="r3MovementForm" role="dialog" aria-modal="true">'+
+    '<h3 id="r3MovementTitle">Sangria</h3><p class="r3-sub" id="r3MovementSub"></p>'+
+    '<label class="r3-field">Valor (R$)<input id="r3MovementAmount" inputmode="decimal" placeholder="0,00" required></label>'+
+    '<label class="r3-field">Motivo<input id="r3MovementReason" placeholder="Ex.: depósito no banco" maxlength="160"></label>'+
+    '<div class="r3-modal-actions"><button type="button" class="r3-btn r3-ghost" id="r3MovementCancel">Cancelar</button>'+
+    '<button type="submit" class="r3-btn r3-gold" id="r3MovementSave">Registrar</button></div>'+
+    '<p class="r3-msg" id="r3MovementMsg" role="status"></p></form>';
+  document.body.appendChild(modal);
+  var currentType='sangria';
+  function openMovement(type){
+    currentType=type;
+    $('#r3MovementTitle').textContent=type==='sangria'?'Sangria':'Reforço de caixa';
+    $('#r3MovementSub').textContent=type==='sangria'
+      ?'Retirada de dinheiro da gaveta. Fica registrado no caixa do dia.'
+      :'Entrada de dinheiro na gaveta, geralmente para troco.';
+    $('#r3MovementAmount').value='';$('#r3MovementReason').value='';
+    $('#r3MovementMsg').textContent='';
+    modal.hidden=false;
+    $('#r3MovementAmount').focus();
+  }
+  function closeMovement(){modal.hidden=true}
+  $('#r3SangriaBtn').addEventListener('click',function(){openMovement('sangria')});
+  $('#r3ReforcoBtn').addEventListener('click',function(){openMovement('reforco')});
+  $('#r3MovementCancel').addEventListener('click',closeMovement);
+  modal.addEventListener('click',function(e){if(e.target===modal)closeMovement()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!modal.hidden)closeMovement()});
+  $('#r3MovementForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    var msg=$('#r3MovementMsg');
+    var amount=parseMoney($('#r3MovementAmount').value);
+    var reason=$('#r3MovementReason').value.trim();
+    if(!isFinite(amount)||amount<=0){
+      msg.className='r3-msg r3-err';msg.textContent='Informe um valor maior que zero.';return;
+    }
+    var saveBtn=$('#r3MovementSave');saveBtn.disabled=true;
+    api('/api/cash/movements',{method:'POST',body:{type:currentType,amount_cents:amount,reason:reason}})
+      .then(function(){
+        closeMovement();
+        var panelMsg=$('#r3MovementsMsg');
+        if(panelMsg){
+          panelMsg.className='r3-msg r3-ok';
+          panelMsg.textContent=(currentType==='sangria'?'Sangria':'Reforço')+' de '+brlR(amount)+' registrado.';
+        }
+        return loadCashMovements();
+      }).then(function(){
+        try{if(typeof loadCash==='function')loadCash()}catch(err){}
+      }).catch(function(err){
+        msg.className='r3-msg r3-err';msg.textContent='Não foi possível registrar: '+(err.message||err);
+      }).finally(function(){saveBtn.disabled=false});
+  });
+  new MutationObserver(function(){if(!cashView.hidden)loadCashMovements()})
+    .observe(cashView,{attributes:true,attributeFilter:['hidden']});
+})();
+
+/* ---------- 6. Backup configurável (gerente+) ---------- */
+function loadBackupStatus(){
+  var msg=$('#r3BackupMsg');
+  return api('/api/backup/status').then(function(s){
+    s=s||{};
+    var last=$('#r3BackupLast');
+    if(last)last.textContent=s.last_backup?fmtDateTime(s.last_backup):'nenhum ainda';
+    if($('#r3BackupFolder')&&document.activeElement!==$('#r3BackupFolder'))
+      $('#r3BackupFolder').value=s.folder||'';
+    if($('#r3BackupKeep')&&document.activeElement!==$('#r3BackupKeep'))
+      $('#r3BackupKeep').value=s.keep!=null?s.keep:'';
+    return s;
+  }).catch(function(err){
+    if(msg){msg.className='r3-msg r3-err';msg.textContent='Não foi possível consultar o backup: '+(err.message||err)}
+    return null;
+  });
+}
+(function setupBackup(){
+  var auditView=$('#view-audit');
+  if(!auditView)return;
+  var panel=document.createElement('section');
+  panel.className='r3-panel';panel.id='r3BackupPanel';
+  panel.innerHTML='<h3>Backup automático</h3>'+
+    '<p class="r3-sub">Cópia de segurança dos dados da loja. Último backup: <strong id="r3BackupLast">—</strong></p>'+
+    '<form id="r3BackupForm" class="r3-grid">'+
+      '<label class="r3-field" style="grid-column:span 2">Pasta do backup'+
+      '<input id="r3BackupFolder" placeholder="Ex.: C:\\MarKysPDV\\backups ou pasta do pendrive" autocomplete="off"></label>'+
+      '<label class="r3-field">Manter quantos backups<input id="r3BackupKeep" type="number" min="1" max="365" step="1" placeholder="Ex.: 14"></label>'+
+      '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">'+
+      '<button type="submit" class="r3-btn r3-ghost">Salvar configuração</button>'+
+      '<button type="button" class="r3-btn r3-gold" id="r3BackupRun">Fazer backup agora</button></div>'+
+    '</form><p class="r3-msg" id="r3BackupMsg" role="status"></p>';
+  var heading=auditView.querySelector('h2');
+  if(heading&&heading.nextSibling)auditView.insertBefore(panel,heading.nextSibling);
+  else auditView.insertBefore(panel,auditView.firstChild);
+  $('#r3BackupForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    var msg=$('#r3BackupMsg');
+    var folder=$('#r3BackupFolder').value.trim();
+    var keep=Number($('#r3BackupKeep').value);
+    if(!folder){msg.className='r3-msg r3-err';msg.textContent='Informe a pasta do backup.';return}
+    if(!isFinite(keep)||keep<1){msg.className='r3-msg r3-err';msg.textContent='Informe quantos backups manter (mínimo 1).';return}
+    api('/api/backup/config',{method:'POST',body:{folder:folder,keep:Math.round(keep)}})
+      .then(function(){
+        msg.className='r3-msg r3-ok';msg.textContent='Configuração de backup salva.';
+        return loadBackupStatus();
+      }).catch(function(err){
+        msg.className='r3-msg r3-err';msg.textContent='Não foi possível salvar: '+(err.message||err);
+      });
+  });
+  $('#r3BackupRun').addEventListener('click',function(){
+    var msg=$('#r3BackupMsg'),btn=$('#r3BackupRun');
+    btn.disabled=true;msg.className='r3-msg';msg.textContent='Fazendo backup…';
+    api('/api/backup/run',{method:'POST',body:{}}).then(function(){
+      msg.className='r3-msg r3-ok';msg.textContent='Backup concluído.';
+      return loadBackupStatus();
+    }).catch(function(err){
+      msg.className='r3-msg r3-err';msg.textContent='Backup falhou: '+(err.message||err);
+    }).finally(function(){btn.disabled=false});
+  });
+  new MutationObserver(function(){if(!auditView.hidden)loadBackupStatus()})
+    .observe(auditView,{attributes:true,attributeFilter:['hidden']});
+})();
+
+/* ---------- Primeiro acesso autossuficiente + acesso de suporte ---------- */
+(function setupFirstAccess(){
+  var authGate=$('#authGate'),setupForm=$('#setupForm'),loginForm=$('#loginForm');
+  if(!authGate)return;
+  var card=authGate.querySelector('.auth-card');
+  /* Recuperação de administrador sai de cena: suporte entra pelo código. */
+  var recoveryBtn=$('#showAdminRecovery');if(recoveryBtn)recoveryBtn.hidden=true;
+  /* Assistente de primeiro acesso dentro do formulário de setup existente.
+     Contrato: POST /api/auth/setup {company_id, store_name, display_name,
+     username, password, role:"manager"} — cria o GERENTE da loja e o teste
+     de 7 dias começa sozinho, sem depender do suporte. */
+  var fields=document.createElement('div');
+  fields.id='r3SetupFields';fields.hidden=true;
+  fields.innerHTML=
+    '<span class="r3-wizard-badge">Teste grátis de 7 dias</span>'+
+    '<label>Nome da loja<input id="r3StoreName" placeholder="Ex.: Mercadinho da Esquina" maxlength="120" autocomplete="organization"></label>'+
+    '<label>Seu nome (gerente da loja)<input id="r3ManagerName" placeholder="Nome completo" maxlength="120" autocomplete="name"></label>'+
+    '<p class="r3-user-hint" id="r3UserHint">Seu usuário de acesso será criado a partir do seu nome.</p>'+
+    '<label>Crie uma senha<input id="r3ManagerPassword" type="password" placeholder="Mínimo de 10 caracteres" minlength="10" maxlength="256" autocomplete="new-password"></label>'+
+    '<label>Confirme a senha<input id="r3ManagerPassword2" type="password" placeholder="Repita a senha" maxlength="256" autocomplete="new-password"></label>';
+  if(setupForm){
+    setupForm.insertBefore(fields,setupForm.firstChild);
+    Array.prototype.forEach.call(setupForm.querySelectorAll(':scope > label'),function(label){
+      label.hidden=true; /* campos antigos do setup de administrador */
+      Array.prototype.forEach.call(label.querySelectorAll('input'),function(input){input.disabled=true});
+    });
+    var submitBtn=setupForm.querySelector('button[type="submit"]');
+    if(submitBtn)submitBtn.textContent='Criar minha loja e começar o teste';
+  }
+  function slugUsername(name){
+    var slug=String(name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .replace(/[^a-z0-9]+/g,'.').replace(/^\.+|\.+$/g,'');
+    var first=slug.split('.')[0]||'';
+    if(first.length>=3)return first;
+    if(slug.replace(/\./g,'').length>=3)return slug.replace(/\./g,'');
+    return 'gerente';
+  }
+  var managerName=$('#r3ManagerName');
+  if(managerName)managerName.addEventListener('input',function(){
+    var hint=$('#r3UserHint');
+    if(hint)hint.innerHTML=managerName.value.trim()
+      ?'Seu usuário de acesso será <b>'+escR(slugUsername(managerName.value))+'</b>. Anote para entrar depois.'
+      :'Seu usuário de acesso será criado a partir do seu nome.';
+  });
+  function wizardActive(){return setupForm&&!setupForm.hidden}
+  function syncWizard(){
+    var active=wizardActive();
+    fields.hidden=!active;
+    if(card)card.classList.toggle('r3-wizard',active);
+    var companyLabel=$('#authCompanyLabel');
+    if(companyLabel)companyLabel.hidden=active;
+    if(active){
+      var title=$('#authTitle'),intro=$('#authIntro');
+      if(title)title.textContent='Bem-vindo ao MarKys PDV';
+      if(intro)intro.textContent='Crie o acesso do gerente e comece agora: 7 dias de teste grátis, sem cartão e sem mensalidade para testar.';
+      var note=authGate.querySelector('.note');
+      if(note)note.textContent='Você é o gerente da loja: depois dá para cadastrar operadores de caixa em Usuários e acessos. A senha fica guardada como hash seguro.';
+    }
+    document.body.classList.toggle('r3-auth-open',!authGate.hidden);
+  }
+  if(setupForm){
+    new MutationObserver(syncWizard).observe(setupForm,{attributes:true,attributeFilter:['hidden']});
+    setupForm.addEventListener('submit',function(e){
+      if(!wizardActive())return;
+      e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+      var storeName=$('#r3StoreName').value.trim();
+      var name=managerName.value.trim();
+      var password=$('#r3ManagerPassword').value;
+      var password2=$('#r3ManagerPassword2').value;
+      function fail(text){
+        var msg=$('#authMessage');if(msg){msg.textContent=text;msg.classList.remove('ok')}
+      }
+      if(!storeName)return fail('Informe o nome da loja.');
+      if(!name)return fail('Informe o nome do gerente.');
+      if(password.length<10)return fail('A senha precisa de pelo menos 10 caracteres.');
+      if(password!==password2)return fail('As senhas não conferem. Confira e tente de novo.');
+      var companyId=Number(($('#authCompany')||{}).value||0);
+      var submitBtn=setupForm.querySelector('button[type="submit"]');
+      if(submitBtn)submitBtn.disabled=true;
+      api('/api/auth/setup',{method:'POST',body:{
+        company_id:companyId,
+        store_name:storeName,
+        display_name:name,
+        username:slugUsername(name),
+        password:password,
+        role:'manager'
+      }}).then(function(data){
+        if(data&&data.user&&typeof enterApp==='function'){enterApp(data.user);return}
+        var msg=$('#authMessage');
+        if(msg){msg.textContent='Loja criada! Entre com seu usuário e senha para começar o teste.';msg.classList.add('ok')}
+        setupForm.hidden=true;if(loginForm)loginForm.hidden=false;syncWizard();
+      }).catch(function(err){
+        fail(err.message||'Não foi possível criar o acesso. Tente de novo.');
+      }).finally(function(){if(submitBtn)submitBtn.disabled=false});
+    },true);
+  }
+  /* Entrada discreta de suporte (sem senha universal: código + nome + senha) */
+  var supportLink=document.createElement('button');
+  supportLink.type='button';supportLink.className='r3-support-link';
+  supportLink.textContent='Acesso de suporte';
+  if(card)card.appendChild(supportLink);
+  var supportModal=document.createElement('div');
+  supportModal.className='r3-modal';supportModal.id='r3SupportModal';supportModal.hidden=true;
+  supportModal.innerHTML='<form class="r3-modal-box" id="r3SupportForm" role="dialog" aria-modal="true">'+
+    '<h3>Acesso de suporte</h3><p class="r3-sub">Área do suporte MarKys PDV. Informe o código de suporte.</p>'+
+    '<label class="r3-field">Código de suporte<input id="r3SupportCode" autocomplete="off" required></label>'+
+    '<label class="r3-field">Nome<input id="r3SupportName" autocomplete="name" required></label>'+
+    '<label class="r3-field">Senha<input id="r3SupportPassword" type="password" autocomplete="current-password" required></label>'+
+    '<div class="r3-modal-actions"><button type="button" class="r3-btn r3-ghost" id="r3SupportCancel">Voltar</button>'+
+    '<button type="submit" class="r3-btn">Entrar</button></div>'+
+    '<p class="r3-msg" id="r3SupportMsg" role="status"></p></form>';
+  document.body.appendChild(supportModal);
+  supportLink.addEventListener('click',function(){
+    supportModal.hidden=false;
+    var code=$('#r3SupportCode');if(code)code.focus();
+  });
+  function closeSupport(){supportModal.hidden=true;$('#r3SupportMsg').textContent=''}
+  $('#r3SupportCancel').addEventListener('click',closeSupport);
+  supportModal.addEventListener('click',function(e){if(e.target===supportModal)closeSupport()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!supportModal.hidden)closeSupport()});
+  $('#r3SupportForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    var msg=$('#r3SupportMsg');
+    msg.className='r3-msg';msg.textContent='Conferindo o código…';
+    api('/api/auth/support-master',{method:'POST',body:{
+      code:$('#r3SupportCode').value.trim(),
+      name:$('#r3SupportName').value.trim(),
+      password:$('#r3SupportPassword').value
+    }}).then(function(data){
+      closeSupport();
+      if(data&&data.user&&typeof enterApp==='function'){enterApp(data.user);return}
+      var authMsg=$('#authMessage');
+      if(authMsg){authMsg.textContent='Suporte autorizado. Entre com seu usuário e senha.';authMsg.classList.add('ok')}
+    }).catch(function(err){
+      msg.className='r3-msg r3-err';
+      msg.textContent=err.message||'Código de suporte inválido.';
+    });
+  });
+  new MutationObserver(syncWizard).observe(authGate,{attributes:true,attributeFilter:['hidden']});
+  syncWizard();
+})();
+
+/* ---------- Inicialização da camada ---------- */
+var lastUserKey='';
+function r3Tick(){
+  applyRoleMenu();
+  var user=currentUser();
+  var key=user?String(user.username||user.display_name||'')+'|'+String(user.role||'')+'|'+String(!!user.global_admin):'';
+  if(key&&key!==lastUserKey){
+    lastUserKey=key;
+    pixSettingsCache=null;dayReportAt=0;
+    if(roleLevel()>=2)loadDayReport(true);
+  }
+  if(!key)lastUserKey='';
+}
+setInterval(r3Tick,700);
+r3Tick();
+})();
+</script>

@@ -2974,3 +2974,161 @@ setInterval(r3Tick,700);
 r3Tick();
 })();
 </script>
+
+<style>
+/* ===== Correções pré-publicação (camada final) =====
+   1. Ativação durante o teste: botão "Voltar ao teste" + Esc (só no teste).
+   2. Seletor de cliente / novo cliente como overlay ACIMA do pagamento.
+   3. Banner de teste minimizável + respiro inferior no conteúdo. */
+#licenseBackBtn{display:none;background:#fff;color:#0a1a33;width:100%;margin-top:10px}
+#licenseBackBtn.r4-show{display:block}
+#licenseBanner button{width:auto;flex:0 0 auto}
+#licenseBannerMinBtn{background:transparent!important;color:#f4ecd9!important;border:1px solid rgba(201,162,39,.7)!important;padding:7px 11px!important;font-size:15px;line-height:1}
+body.r4-banner-min #licenseBanner{left:auto;right:14px;transform:none;padding:8px 10px;gap:8px}
+body.r4-banner-min #licenseBannerText{display:none}
+body.r4-banner-min #licenseBannerBtn{padding:7px 12px;font-size:13px}
+body.r4-license-banner-on #appShell:not(.pos-only) #mainContent{padding-bottom:118px!important;scroll-padding-bottom:118px}
+#customerPicker,#newSaleCustomerModal{position:fixed;inset:0;z-index:10020;display:grid;place-items:center;padding:16px;background:rgba(11,28,50,.66);backdrop-filter:blur(4px)}
+#customerPicker[hidden],#newSaleCustomerModal[hidden]{display:none!important}
+#customerPicker .customer-picker-box,#newSaleCustomerModal .customer-picker-box{width:min(100%,460px);max-height:min(88dvh,660px);overflow:auto;display:grid;gap:12px;padding:22px;background:linear-gradient(180deg,#fff,#fdf8ec);box-shadow:0 24px 70px rgba(7,27,53,.55)}
+#customerPicker .panel-heading,#newSaleCustomerModal .panel-heading{margin:0;align-items:flex-start}
+#closeCustomerPicker,#closeNewSaleCustomer{width:40px;flex:0 0 40px;padding:6px;font-size:20px}
+#customerSearch{min-height:48px;padding:11px 14px;font-size:15px;width:100%;box-sizing:border-box}
+#customerPickerResults{display:grid;gap:6px;overflow:auto;min-height:0}
+#customerPickerResults button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;padding:10px 12px;background:#f6faff!important;color:#173b64!important;border:1px solid #dce9f8;text-align:left;cursor:pointer}
+#customerPickerResults button:hover{background:#eaf4ff!important;border-color:#a9d2ff}
+#customerPickerResults button small{font-weight:500;color:#6b829b}
+</style>
+<script>
+(function(){
+  /* ---------- 1 + 3. Licença: voltar durante o teste, banner minimizável ---------- */
+  var licStatus=null;
+  function overlayEl(){return document.getElementById('licenseOverlay')}
+  function bannerEl(){return document.getElementById('licenseBanner')}
+  function inTrial(){
+    if(licStatus)return licStatus==='teste';
+    /* Sem resposta da API ainda: o título só muda para este texto no teste. */
+    var t=document.getElementById('licenseTitle');
+    return !!(t&&t.textContent==='Ativar antes de vencer');
+  }
+  function syncLicenseUI(){
+    var ov=overlayEl(),bn=bannerEl();
+    if(!ov||!bn)return;
+    var back=document.getElementById('licenseBackBtn');
+    if(back)back.classList.toggle('r4-show',inTrial());
+    var bannerOn=bn.classList.contains('open')&&!ov.classList.contains('open')
+      &&!document.body.classList.contains('r3-auth-open');
+    document.body.classList.toggle('r4-license-banner-on',bannerOn);
+  }
+  function closeOverlayToTrial(){
+    var ov=overlayEl(),bn=bannerEl();
+    if(!ov||!inTrial())return false;
+    ov.classList.remove('open');
+    if(bn)bn.classList.add('open');
+    syncLicenseUI();
+    return true;
+  }
+  function refreshLicStatus(){
+    fetch('/api/license/status').then(function(r){return r.json()}).then(function(s){
+      licStatus=s&&s.status?s.status:null;syncLicenseUI();
+    }).catch(function(){});
+  }
+  function mountLicenseFixes(){
+    var ov=overlayEl(),bn=bannerEl();
+    if(!ov||!bn){setTimeout(mountLicenseFixes,150);return}
+    if(!document.getElementById('licenseBackBtn')){
+      var back=document.createElement('button');
+      back.type='button';back.id='licenseBackBtn';back.textContent='Voltar ao teste';
+      back.addEventListener('click',closeOverlayToTrial);
+      var anchor=document.getElementById('licenseActivateBtn');
+      if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(back,anchor.nextSibling);
+      else ov.querySelector('.license-card').appendChild(back);
+    }
+    if(!document.getElementById('licenseBannerMinBtn')){
+      var min=document.createElement('button');
+      min.type='button';min.id='licenseBannerMinBtn';min.textContent='–';
+      min.title='Minimizar aviso de teste';min.setAttribute('aria-label','Minimizar aviso de teste');
+      min.addEventListener('click',function(){
+        var minimized=document.body.classList.toggle('r4-banner-min');
+        min.textContent=minimized?'＋':'–';
+        min.title=minimized?'Mostrar aviso de teste':'Minimizar aviso de teste';
+        syncLicenseUI();
+      });
+      bn.appendChild(min);
+    }
+    new MutationObserver(syncLicenseUI).observe(ov,{attributes:true,attributeFilter:['class']});
+    new MutationObserver(syncLicenseUI).observe(bn,{attributes:true,attributeFilter:['class']});
+    new MutationObserver(syncLicenseUI).observe(document.body,{attributes:true,attributeFilter:['class']});
+    refreshLicStatus();setInterval(refreshLicStatus,15000);
+    syncLicenseUI();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountLicenseFixes);
+  else mountLicenseFixes();
+
+  /* ---------- 2. Seletor de cliente acima do pagamento ---------- */
+  function pickerEl(){return document.getElementById('customerPicker')}
+  function newCustomerEl(){return document.getElementById('newSaleCustomerModal')}
+  function paymentOpen(){var m=document.getElementById('paymentModal');return !!(m&&!m.hidden)}
+  function refocusAfterPicker(){
+    if(paymentOpen()){
+      var f=document.getElementById('finishSale');
+      if(f&&!f.disabled){f.focus();return}
+      var opt=document.querySelector('#paymentModal .payment-option.selected')
+        ||document.querySelector('#paymentModal .payment-option');
+      if(opt)opt.focus();
+    }
+  }
+  function notifyCustomerChanged(){
+    var s=document.getElementById('saleCustomer');
+    if(s)s.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function watchPickerClose(el){
+    if(!el)return;
+    new MutationObserver(function(){
+      if(el.hidden){notifyCustomerChanged();setTimeout(refocusAfterPicker,30)}
+    }).observe(el,{attributes:true,attributeFilter:['hidden']});
+  }
+  watchPickerClose(pickerEl());
+  watchPickerClose(newCustomerEl());
+
+  /* Esc/Enter nas camadas de cima não vazam para o pagamento.
+     Registrado no window (captura) para rodar antes dos handlers do documento. */
+  window.addEventListener('keydown',function(e){
+    var ov=overlayEl();
+    if(ov&&ov.classList.contains('open')){
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();
+        closeOverlayToTrial(); /* vencida: inTrial() é falso, continua travado */
+      }
+      return;
+    }
+    var picker=pickerEl();
+    if(picker&&!picker.hidden){
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();
+        picker.hidden=true;notifyCustomerChanged();setTimeout(refocusAfterPicker,30);
+      }else if(e.key==='Enter'){
+        e.preventDefault();e.stopPropagation();
+        var btn=e.target.closest?e.target.closest('#customerPickerResults button'):null;
+        if(!btn)btn=picker.querySelector('#customerPickerResults button');
+        if(btn)btn.click();
+      }
+      return;
+    }
+    var nc=newCustomerEl();
+    if(nc&&!nc.hidden&&paymentOpen()){
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();
+        nc.hidden=true;setTimeout(refocusAfterPicker,30);
+      }else if(e.key==='Enter'&&nc.contains(e.target)){
+        var tag=(e.target.tagName||'').toLowerCase();
+        if(tag==='input'){
+          e.preventDefault();e.stopPropagation();
+          var form=document.getElementById('newSaleCustomerForm');
+          if(form&&form.requestSubmit)form.requestSubmit();
+        }
+      }
+    }
+  },true);
+})();
+</script>

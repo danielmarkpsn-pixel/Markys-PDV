@@ -29,10 +29,10 @@ var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // Payload é o conteúdo assinado da chave de ativação.
 type Payload struct {
-	CodigoMaquina string `json:"m"` // código da máquina do cliente (MK-XXXX-XXXX-XXXX)
-	Cliente       string `json:"c"` // nome do cliente
-	EmitidaEm     string `json:"d"` // data de emissão (AAAA-MM-DD)
-	Tipo          string `json:"t"` // "completa" (compra única) ou "suporte"
+	CodigoMaquina string `json:"m"`           // código da máquina do cliente (MK-XXXX-XXXX-XXXX)
+	Cliente       string `json:"c"`           // nome do cliente
+	EmitidaEm     string `json:"d"`           // data de emissão (AAAA-MM-DD)
+	Tipo          string `json:"t"`           // "completa" (compra única) ou "suporte"
 	Validade      string `json:"v,omitempty"` // só suporte: expiração RFC3339
 }
 

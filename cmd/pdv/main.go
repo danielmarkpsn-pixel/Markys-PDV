@@ -86,6 +86,7 @@ func runServer() {
 	if err = migrateSaleCustomerColumn(db); err != nil { log.Fatal(err) }
 	if err = migrateCashTerminals(db); err != nil { log.Fatal(err) }
 	if err = initCompanies(db); err != nil { log.Fatal(err) }
+	if ok, err := checkMachineRegistration(db, machineFingerprint()); err != nil { log.Fatal(err) } else if !ok { log.Printf("AVISO: esta instalação está registrada em outra máquina; o acesso fica bloqueado até o administrador master liberar em /api/admin/machine/release") }
 	webRoot, err := fs.Sub(assets, "web")
 	if err != nil { log.Fatal(err) }
 	a := &App{db: db, dbPath: dbPath, masterDB: db}
@@ -104,6 +105,7 @@ func runServer() {
 	mux.HandleFunc("/api/admin/companies/branding", a.companyBrandingUpdate)
 	mux.HandleFunc("/api/admin/companies/bootstrap", a.companyBootstrap)
 	mux.HandleFunc("/api/admin/equipment", a.equipment)
+	mux.HandleFunc("/api/admin/machine/release", a.machineRelease)
 	mux.Handle("/", http.FileServer(http.FS(webRoot)))
 	srv := &http.Server{Addr: env("PDV_ADDR", "0.0.0.0:2222"), Handler: headers(a.rootHandler(mux)), ReadHeaderTimeout: 5*time.Second}
 	startLocalDiscovery(2222)

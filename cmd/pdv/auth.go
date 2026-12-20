@@ -64,7 +64,7 @@ func (a *App) authStatus(w http.ResponseWriter,r *http.Request) {
 	var count int
 	if err:=app.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count);err!=nil{http.Error(w,"Database error",500);return}
 	current:=app.currentUser(r)
-	jsonOut(w,200,map[string]any{"setup_required":count==0,"authenticated":current!=nil,"user":current,"company_id":id})
+	jsonOut(w,200,map[string]any{"setup_required":count==0,"authenticated":current!=nil,"user":current,"company_id":id,"machine_blocked":a.machineBlocked()})
 }
 func (a *App) authSetup(w http.ResponseWriter,r *http.Request) {
 	if r.Method!=http.MethodPost {http.Error(w,"Method not allowed",405);return}
@@ -172,6 +172,7 @@ func (a *App) users(w http.ResponseWriter,r *http.Request) {
 		if !decodeJSON(w,r,&req){return};req.Username=strings.TrimSpace(req.Username);req.DisplayName=strings.TrimSpace(req.DisplayName)
 		if len(req.Username)<3||len(req.Username)>64||req.DisplayName==""||len(req.DisplayName)>120{http.Error(w,"Informe usuário e nome válidos",400);return}
 		if req.Role!="admin"&&req.Role!="manager"&&req.Role!="cashier"&&req.Role!="stockkeeper"{http.Error(w,"Perfil inválido",400);return}
+		if req.Role=="admin"&&!u.GlobalAdmin{http.Error(w,"Somente o administrador master pode criar outro administrador. Para o cliente, crie o acesso como gerente.",403);return}
 		hash,err:=passwordHash(req.Password);if err!=nil{http.Error(w,err.Error(),400);return}
 		res,err:=a.db.Exec("INSERT INTO users(username,password_hash,display_name,role,active) VALUES(?,?,?,?,1)",req.Username,hash,req.DisplayName,req.Role);if err!=nil{http.Error(w,"Não foi possível criar usuário; nome pode já existir",409);return}
 		id,_:=res.LastInsertId();a.writeAudit(u.ID,"user_created","user",strconv.FormatInt(id,10),"Criado usuário "+req.Username+" com perfil "+req.Role);jsonOut(w,201,map[string]any{"id":id,"username":req.Username,"display_name":req.DisplayName,"role":req.Role,"active":true})
@@ -195,6 +196,7 @@ func (a *App) userRole(w http.ResponseWriter,r *http.Request) {
 	var req struct { Role string `json:"role"` }
 	if !decodeJSON(w,r,&req) { return }
 	if req.Role!="admin"&&req.Role!="manager"&&req.Role!="cashier"&&req.Role!="stockkeeper" { http.Error(w,"Perfil inválido",400);return }
+	if req.Role=="admin"&&!u.GlobalAdmin { http.Error(w,"Somente o administrador master pode conceder o perfil de administrador",403);return }
 	if id==u.ID&&req.Role!="admin" { http.Error(w,"Não é permitido remover o próprio perfil de administrador",409);return }
 	var oldRole string
 	var active int

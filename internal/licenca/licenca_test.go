@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChaveValidaAtiva(t *testing.T) {
@@ -72,5 +73,29 @@ func TestChaveAdulteradaRecusa(t *testing.T) {
 	}
 	if _, err := ValidarChave(pub, "qualquer coisa", codigo); err == nil {
 		t.Fatal("texto qualquer deveria ser recusado")
+	}
+}
+
+func TestCodigoSuporteValidadeEMaquina(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codigo, err := GerarCodigoSuporte(priv, "MK-AAAA-BBBB-CCCC", time.Now().Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(codigo, "MKSUP-") {
+		t.Fatalf("código de suporte deveria começar com MKSUP-: %q", codigo)
+	}
+	p, err := ValidarCodigoSuporte(pub, codigo, "MK-AAAA-BBBB-CCCC", time.Now())
+	if err != nil || p.Tipo != "suporte" {
+		t.Fatalf("código válido recusado: %+v (%v)", p, err)
+	}
+	if _, err := ValidarCodigoSuporte(pub, codigo, "MK-DDDD-EEEE-FFFF", time.Now()); err == nil {
+		t.Fatal("código de outra máquina deveria ser recusado")
+	}
+	if _, err := ValidarCodigoSuporte(pub, codigo, "MK-AAAA-BBBB-CCCC", time.Now().Add(25*time.Hour)); err == nil {
+		t.Fatal("código expirado deveria ser recusado")
 	}
 }

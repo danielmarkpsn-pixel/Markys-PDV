@@ -125,7 +125,7 @@ func (a *App) companyBranding(w http.ResponseWriter, r *http.Request) {
 
 func isMasterRoute(path string) bool {
 	switch path {
-	case "/api/health","/api/auth/companies","/api/auth/status","/api/auth/setup","/api/auth/login","/api/auth/recover-admin","/api/auth/logout","/api/admin/companies","/api/admin/companies/status","/api/admin/companies/branding","/api/admin/companies/bootstrap","/api/admin/machine/release":
+	case "/api/health","/api/auth/companies","/api/auth/status","/api/auth/setup","/api/auth/login","/api/auth/recover-admin","/api/auth/logout","/api/admin/companies","/api/admin/companies/status","/api/admin/companies/branding","/api/admin/companies/bootstrap","/api/admin/machine/release","/api/license/status","/api/license/activate":
 		return true
 	default:
 		return false
@@ -134,8 +134,14 @@ func isMasterRoute(path string) bool {
 
 func (a *App) rootHandler(master http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
-		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/admin/machine/release" && a.machineBlocked() {
+		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/admin/machine/release" && r.URL.Path!="/api/license/status" && r.URL.Path!="/api/license/activate" && a.machineBlocked() {
 			http.Error(w,"Esta instalação está registrada em outra máquina. Contate o suporte MARKYS para liberar o uso neste computador.",http.StatusLocked)
+			return
+		}
+		// Teste grátis vencido sem ativação: bloqueia o uso, mas mantém
+		// status/ativação da licença e login acessíveis.
+		if strings.HasPrefix(r.URL.Path,"/api/") && r.URL.Path!="/api/health" && r.URL.Path!="/api/auth/status" && r.URL.Path!="/api/auth/login" && r.URL.Path!="/api/auth/logout" && r.URL.Path!="/api/license/status" && r.URL.Path!="/api/license/activate" && a.licenseBlocked() {
+			http.Error(w,"O período de teste terminou. Ative o MarKys PDV com sua chave para continuar usando.",http.StatusLocked)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path,"/api/") && !isMasterRoute(r.URL.Path) {

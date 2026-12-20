@@ -14,6 +14,7 @@ type lanAddress struct {
 	Interface string `json:"interface"`
 	IP        string `json:"ip"`
 	URL       string `json:"url"`
+	MobileURL string `json:"mobile_url"`
 }
 
 func networkInfo(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +52,7 @@ func networkInfo(w http.ResponseWriter, r *http.Request) {
 					Interface: iface.Name,
 					IP:        ip.String(),
 					URL:       "http://" + ip.String() + ":" + port,
+					MobileURL: "http://" + ip.String() + ":" + port + "/mobile",
 				})
 			}
 		}
@@ -65,11 +67,12 @@ func networkInfo(w http.ResponseWriter, r *http.Request) {
 
 	hostname, _ := os.Hostname()
 	jsonOut(w, http.StatusOK, map[string]any{
-		"status":      "ok",
-		"hostname":    hostname,
-		"mdns_url":    "http://markyspdv.local:" + port,
-		"addresses":   addresses,
-		"port":        port,
+		"status":          "ok",
+		"hostname":        hostname,
+		"mdns_url":        "http://markyspdv.local:" + port,
+		"mdns_mobile_url": "http://markyspdv.local:" + port + "/mobile",
+		"addresses":       addresses,
+		"port":            port,
 	})
 }
 
@@ -99,6 +102,9 @@ func networkQR(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		target = "http://" + ip.String() + ":" + port
+	}
+	if r.URL.Query().Get("path") == "/mobile" {
+		target += "/mobile"
 	}
 	png, err := qrcode.Encode(target, qrcode.Medium, 280)
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-type sessionInfo struct { userID int64; companyID int64; expires time.Time }
+type sessionInfo struct { userID int64; companyID int64; expires time.Time; mobile bool }
 var sessionStore = struct { sync.Mutex; items map[string]sessionInfo }{items: map[string]sessionInfo{}}
 
 type authUser struct {
@@ -70,7 +70,7 @@ func (a *App) authSetup(w http.ResponseWriter,r *http.Request) {
 	// master) e grava o nome da loja. Master só via código de suporte
 	// assinado (POST /api/auth/support-master). Instalação existente
 	// (count>0) não muda: setup continua bloqueado.
-	var req struct{CompanyID int64 `json:"company_id"`;StoreName string `json:"store_name"`;Username string `json:"username"`;DisplayName string `json:"display_name"`;Password string `json:"password"`}
+	var req struct{CompanyID int64 `json:"company_id"`;StoreName string `json:"store_name"`;Username string `json:"username"`;DisplayName string `json:"display_name"`;Password string `json:"password"`;Role string `json:"role"`}
 	if !decodeJSON(w,r,&req){return}
 	if req.CompanyID>0{masterUser:=a.currentUser(r);if masterUser==nil||!masterUser.GlobalAdmin{http.Error(w,"Somente o administrador master pode configurar o primeiro acesso desta empresa",403);return}}
 	app,err:=a.appForCompany(req.CompanyID);if err!=nil{http.Error(w,err.Error(),403);return}
@@ -112,13 +112,13 @@ func (a *App) authRecoverAdmin(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) authLogin(w http.ResponseWriter,r *http.Request) {
 	if r.Method!=http.MethodPost {http.Error(w,"Method not allowed",405);return}
-	var req struct{CompanyID int64 `json:"company_id"`;Username string `json:"username"`;Password string `json:"password"`}
+	var req struct{CompanyID int64 `json:"company_id"`;Username string `json:"username"`;Password string `json:"password"`;Mobile bool `json:"mobile"`}
 	if !decodeJSON(w,r,&req){return}
 	app,err:=a.appForCompany(req.CompanyID);if err!=nil{http.Error(w,err.Error(),403);return}
 	var u authUser;var hash string;var active int
 	err=app.db.QueryRow("SELECT id,username,display_name,role,active,created_at,password_hash FROM users WHERE username=? COLLATE NOCASE",strings.TrimSpace(req.Username)).Scan(&u.ID,&u.Username,&u.DisplayName,&u.Role,&active,&u.CreatedAt,&hash)
 	if err!=nil||active!=1||!verifyPassword(req.Password,hash){http.Error(w,"Usuário ou senha inválidos, ou usuário inativo",401);return}
-	u.Active=true;u.CompanyID=req.CompanyID;u.GlobalAdmin=(u.Role=="admin"&&req.CompanyID==0);app.createSession(w,u.ID,req.CompanyID);app.writeAudit(u.ID,"login","user",strconv.FormatInt(u.ID,10),"Login realizado")
+	u.Active=true;u.CompanyID=req.CompanyID;u.GlobalAdmin=(u.Role=="admin"&&req.CompanyID==0);app.createSessionMode(w,u.ID,req.CompanyID,req.Mobile);app.writeAudit(u.ID,"login","user",strconv.FormatInt(u.ID,10),"Login realizado")
 	jsonOut(w,200,map[string]any{"ok":true,"user":u})
 }
 func (a *App) authManagerVerify(w http.ResponseWriter,r *http.Request) {
@@ -137,9 +137,10 @@ func (a *App) authLogout(w http.ResponseWriter,r *http.Request) {
 	http.SetCookie(w,&http.Cookie{Name:"markys_session",Value:"",Path:"/",HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:-1})
 	jsonOut(w,200,map[string]any{"ok":true})
 }
-func (a *App) createSession(w http.ResponseWriter,userID int64,companyID int64) {
+func (a *App) createSession(w http.ResponseWriter,userID int64,companyID int64) { a.createSessionMode(w,userID,companyID,false) }
+func (a *App) createSessionMode(w http.ResponseWriter,userID int64,companyID int64,mobile bool) {
 	raw:=make([]byte,32);if _,err:=rand.Read(raw);err!=nil{return};token:=base64.RawURLEncoding.EncodeToString(raw);expires:=time.Now().Add(12*time.Hour)
-	sessionStore.Lock();sessionStore.items[token]=sessionInfo{userID:userID,companyID:companyID,expires:expires};sessionStore.Unlock()
+	sessionStore.Lock();sessionStore.items[token]=sessionInfo{userID:userID,companyID:companyID,expires:expires,mobile:mobile};sessionStore.Unlock()
 	http.SetCookie(w,&http.Cookie{Name:"markys_session",Value:token,Path:"/",HttpOnly:true,SameSite:http.SameSiteStrictMode,Expires:expires,MaxAge:43200})
 }
 func (a *App) currentUser(r *http.Request) *authUser {
@@ -236,6 +237,17 @@ func (a *App) authMiddleware(next http.Handler) http.Handler {
 		p:=r.URL.Path
 		if !strings.HasPrefix(p,"/api/")||p=="/api/health"||p=="/api/auth/status"||p=="/api/auth/companies"||p=="/api/auth/setup"||p=="/api/auth/login"||p=="/api/auth/recover-admin"||p=="/api/auth/support-master"||p=="/api/auth/logout"||p=="/api/auth/manager-verify"||p=="/api/license/status"||p=="/api/license/activate"{next.ServeHTTP(w,r);return}
 		u:=a.currentUser(r);if u==nil{http.Error(w,"Autenticação necessária",http.StatusUnauthorized);return}
+		if sessionMobile(r) {
+			// PDV mobile remoto: sessão do celular só opera a frente de caixa,
+			// mesmo logado como gerente/master.
+			allowed := p=="/api/products/search"&&r.Method==http.MethodGet || p=="/api/products"&&r.Method==http.MethodGet || p=="/api/sales"&&r.Method==http.MethodPost || p=="/api/cash"&&(r.Method==http.MethodGet||r.Method==http.MethodPost) || p=="/api/pix/payload"&&r.Method==http.MethodGet || p=="/api/customers"&&(r.Method==http.MethodGet||r.Method==http.MethodPost) || p=="/api/credit"&&r.Method==http.MethodPost || p=="/api/company/branding"&&r.Method==http.MethodGet
+			if !allowed { http.Error(w,"No celular só a frente de caixa está disponível. Use o computador para o restante do sistema.",403); return }
+			// Venda do celular cai no mesmo caixa aberto no PC (terminal da
+			// sessão aberta mais recente), sem abrir caixa separado.
+			var deviceKey string
+			if err:=a.db.QueryRow(`SELECT t.device_key FROM cash_sessions cs JOIN cash_terminals t ON t.id=cs.terminal_id WHERE cs.status='open' ORDER BY cs.id DESC LIMIT 1`).Scan(&deviceKey);err==nil&&deviceKey!="" { r.Header.Set("X-PDV-Terminal",deviceKey) }
+			next.ServeHTTP(w,r);return
+		}
 		if p=="/api/company/branding"&&r.Method==http.MethodGet{next.ServeHTTP(w,r);return}
 		switch routeAccess(p) {
 		case accessMaster:
@@ -254,4 +266,11 @@ func (a *App) authMiddleware(next http.Handler) http.Handler {
 		default:http.Error(w,"Perfil sem permissões",403)
 		}
 	})
+}
+
+func sessionMobile(r *http.Request) bool {
+	c,err:=r.Cookie("markys_session");if err!=nil{return false}
+	sessionStore.Lock();defer sessionStore.Unlock()
+	s,ok:=sessionStore.items[c.Value]
+	return ok&&s.mobile&&time.Now().Before(s.expires)
 }

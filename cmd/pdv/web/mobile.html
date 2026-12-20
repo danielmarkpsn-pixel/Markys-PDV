@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MarKys PDV — Caixa no celular</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#0e1a2e;color:#f4f0e6}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:background:#132540;border-bottom:2px solid #c8aa72;position:sticky;top:0;z-index:5}
+header img{width:38px;height:38px;border-radius:9px;background:#fff;object-fit:contain}
+header b{font-size:17px}header small{display:block;color:#c8aa72;font-size:11px;letter-spacing:1px}
+header button{margin-left:auto;background:transparent;border:1px solid #c8aa72;color:#f4f0e6;border-radius:10px;padding:8px 12px;font-size:13px}
+main{padding:14px 14px 120px;max-width:560px;margin:0 auto}
+input,select{width:100%;padding:15px;border-radius:13px;border:1px solid #33507a;background:#fff;color:#162b46;font-size:17px}
+label{font-size:13px;color:#c8aa72;display:block;margin:14px 0 6px}
+.btn{width:100%;padding:16px;border:0;border-radius:14px;font-size:17px;font-weight:800;background:linear-gradient(135deg,#d8bc82,#a17c45);color:#17263a;margin-top:16px}
+.btn.green{background:#16a34a;color:#fff}.btn.ghost{background:transparent;border:1px solid #33507a;color:#f4f0e6}
+.msg{min-height:22px;margin-top:12px;font-size:14px}.msg.err{color:#fca5a5}.msg.ok{color:#86efac}
+.searchrow{display:flex;gap:8px}.searchrow input{flex:1}.searchrow button{width:56px;border-radius:13px;border:1px solid #c8aa72;background:#132540;color:#f4f0e6;font-size:22px}
+.results{margin-top:10px;display:grid;gap:8px}
+.result{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;color:#162b46;border:0;border-radius:13px;padding:14px;text-align:left;font-size:16px;width:100%}
+.result small{display:block;color:#64748b}.result b{white-space:nowrap}
+.items{margin-top:16px;display:grid;gap:8px}
+.item{display:flex;align-items:center;gap:10px;background:#162b46;border:1px solid #33507a;border-radius:13px;padding:12px}
+.item .n{flex:1}.item small{color:#9db4d0;display:block}
+.qty{display:flex;align-items:center;gap:8px}.qty button{width:38px;height:38px;border-radius:10px;border:1px solid #c8aa72;background:transparent;color:#f4f0e6;font-size:19px}
+.empty{color:#9db4d0;text-align:center;padding:28px 0}
+footer{position:fixed;left:0;right:0;bottom:0;background:#0b1526;border-top:2px solid #c8aa72;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:14px;z-index:5}
+footer .tot small{color:#c8aa72;letter-spacing:1px;font-size:11px}footer .tot b{font-size:26px;display:block}
+footer button{flex:1;padding:17px;border:0;border-radius:14px;background:#16a34a;color:#fff;font-size:18px;font-weight:900}
+footer button:disabled{background:#33507a;color:#9db4d0}
+.paygrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pay{padding:20px 10px;border-radius:15px;border:2px solid #33507a;background:#162b46;color:#f4f0e6;font-size:17px;font-weight:800}
+.pay span{display:block;color:#c8aa72;font-size:13px;margin-bottom:4px}
+.pay.sel{border-color:#c8aa72;background:#1d3a5f}
+#pixBox{text-align:center;margin-top:16px}#pixBox canvas{width:min(78vw,320px);height:auto;border-radius:14px;background:#fff;padding:8px}
+video{width:100%;border-radius:14px;margin-top:10px;background:#000}
+[hidden]{display:none!important}
+.cashbar{background:#162b46;border:1px solid #33507a;border-radius:13px;padding:12px 14px;margin-bottom:14px;font-size:14px}
+.cashbar b{color:#86efac}.cashbar .closed{color:#fca5a5}
+</style></head><body>
+<header><img src="/logo.png" alt=""><div><b>MarKys PDV</b><small>CAIXA NO CELULAR</small></div>
+<button id="logoutBtn" hidden>Sair</button></header>
+<main>
+<section id="loginView">
+ <label>Usuário</label><input id="user" autocomplete="username" placeholder="Ex.: gerente">
+ <label>Senha</label><input id="pass" type="password" autocomplete="current-password">
+ <button class="btn" id="loginBtn">Entrar no caixa</button>
+ <p class="msg" id="loginMsg"></p>
+ <p style="color:#9db4d0;font-size:13px">Mesmo usuário e senha do computador. No celular abre só a frente de caixa.</p>
+</section>
+<section id="posView" hidden>
+ <div class="cashbar" id="cashBar">Conferindo o caixa…</div>
+ <div class="searchrow"><input id="search" placeholder="Buscar produto ou código" autocomplete="off">
+ <button id="scanBtn" title="Ler código de barras com a câmera" aria-label="Ler código de barras">▦</button></div>
+ <video id="cam" hidden playsinline muted></video>
+ <div class="results" id="results"></div>
+ <div class="items" id="items"><div class="empty">Nenhum item. Busque um produto pra começar.</div></div>
+ <p class="msg" id="posMsg"></p>
+</section>
+<section id="payView" hidden>
+ <h2 style="margin:4px 0">Pagamento</h2>
+ <div class="tot" style="font-size:20px">Total: <b id="payTotal"></b></div>
+ <div class="paygrid" id="payGrid"></div>
+ <div id="cashBox" hidden><label>Valor recebido (R$)</label><input id="received" inputmode="decimal" placeholder="0,00">
+ <p class="msg" id="changeMsg"></p></div>
+ <div id="fiadoBox" hidden><label>Cliente do fiado</label><select id="fiadoCustomer"></select></div>
+ <div id="pixBox" hidden><canvas id="pixCanvas"></canvas>
+ <p style="color:#9db4d0">Cliente lê o QR com o banco. Depois de pagar, confirme abaixo.</p>
+ <button class="btn ghost" id="copyPix">Copiar código Pix</button></div>
+ <button class="btn green" id="confirmBtn">Confirmar venda</button>
+ <button class="btn ghost" id="backBtn">Voltar</button>
+ <p class="msg" id="payMsg"></p>
+</section>
+</main>
+<footer id="foot" hidden><div class="tot"><small>VALOR TOTAL</small><b id="total">R$ 0,00</b></div>
+<button id="finishBtn" disabled>FINALIZAR VENDA</button></footer>
+<script>
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var cart=[],method=null,pixPayload="";
+function brl(c){return (c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+async function api(path,opts){opts=opts||{};var r=await fetch(path,{method:opts.method||'GET',headers:{'Content-Type':'application/json'},body:opts.body?JSON.stringify(opts.body):undefined});var t=await r.text();var d=null;try{d=JSON.parse(t)}catch(e){}if(!r.ok)throw Error((d&&d.error)||t||'Erro '+r.status);return d}
+function show(v){['loginView','posView','payView'].forEach(function(id){$('#'+id).hidden=id!==v});$('#foot').hidden=v!=='posView';$('#logoutBtn').hidden=v==='loginView'}
+async function checkAuth(){try{var s=await api('/api/auth/status');if(s.authenticated){show('posView');loadCash()}else show('loginView')}catch(e){show('loginView')}}
+$('#loginBtn').onclick=async function(){var m=$('#loginMsg');m.className='msg';m.textContent='Entrando…';
+ try{await api('/api/auth/login',{method:'POST',body:{username:$('#user').value.trim(),password:$('#pass').value,mobile:true}});$('#pass').value='';show('posView');loadCash();$('#search').focus()}
+ catch(e){m.className='msg err';m.textContent=e.message}};
+$('#logoutBtn').onclick=async function(){try{await api('/api/auth/logout',{method:'POST',body:{}})}catch(e){}cart=[];render();show('loginView')};
+async function loadCash(){var bar=$('#cashBar');try{var c=await api('/api/cash');
+ if(c.open){bar.innerHTML='Caixa <b>aberto</b> · ' + esc(c.terminal_code||'') + (c.operator_name?' · '+esc(c.operator_name):'')}
+ else{bar.innerHTML='<span class="closed"><b>Caixa fechado.</b></span> Abra o caixa pra vender. <button class="btn" id="openCashBtn" style="margin-top:10px">Abrir caixa</button>';
+  $('#openCashBtn').onclick=async function(){try{await api('/api/cash',{method:'POST',body:{action:'open',amount_cents:0}});loadCash()}catch(e){bar.textContent=e.message}}}}
+ catch(e){bar.textContent=e.message}}
+var searchTimer=null;
+$('#search').addEventListener('input',function(){clearTimeout(searchTimer);var q=this.value.trim();
+ searchTimer=setTimeout(async function(){var box=$('#results');if(!q){box.innerHTML='';return}
+  try{var rows=await api('/api/products/search?q='+encodeURIComponent(q));
+   box.innerHTML=rows.length?rows.map(function(p,i){return '<button class="result" data-i="'+i+'"><span>'+esc(p.name)+'<small>cód. '+esc(p.code)+' · estoque '+p.stock+'</small></span><b>'+brl(p.price_cents)+'</b></button>'}).join(''):'<div class="empty">Nada encontrado.</div>';
+   box.querySelectorAll('.result').forEach(function(b){b.onclick=function(){addItem(rows[Number(b.dataset.i)]);$('#search').value='';box.innerHTML='';$('#search').focus()}})}
+  catch(e){box.innerHTML='<div class="empty">'+esc(e.message)+'</div>'}},220)});
+function addItem(p){var it=cart.find(function(x){return x.code===p.code});if(it)it.qty+=1;else cart.push({code:p.code,name:p.name,price_cents:p.price_cents,qty:1});render()}
+function totalCents(){return cart.reduce(function(s,i){return s+Math.round(i.qty*i.price_cents)},0)}
+function render(){var box=$('#items');
+ box.innerHTML=cart.length?cart.map(function(i,idx){return '<div class="item"><div class="n">'+esc(i.name)+'<small>'+brl(i.price_cents)+' cada</small></div><div class="qty"><button data-a="-" data-i="'+idx+'">−</button><b>'+i.qty+'</b><button data-a="+" data-i="'+idx+'">+</button></div><b>'+brl(Math.round(i.qty*i.price_cents))+'</b></div>'}).join(''):'<div class="empty">Nenhum item. Busque um produto pra começar.</div>';
+ box.querySelectorAll('button').forEach(function(b){b.onclick=function(){var i=cart[Number(b.dataset.i)];i.qty+=b.dataset.a==='+'?1:-1;if(i.qty<=0)cart.splice(Number(b.dataset.i),1);render()}});
+ $('#total').textContent=brl(totalCents());$('#finishBtn').disabled=!cart.length}
+var METHODS=[[1,'Dinheiro','cash'],[2,'Pix','pix'],[3,'Débito','debit'],[4,'Crédito','credit'],[5,'Vale','voucher'],[6,'Fiado','fiado']];
+$('#finishBtn').onclick=function(){method=null;pixPayload='';$('#payTotal').textContent=brl(totalCents());
+ $('#payGrid').innerHTML=METHODS.map(function(m){return '<button class="pay" data-m="'+m[2]+'"><span>'+m[0]+'</span>'+m[1]+'</button>'}).join('');
+ $('#payGrid').querySelectorAll('.pay').forEach(function(b){b.onclick=function(){selectMethod(b.dataset.m)}});
+ $('#cashBox').hidden=$('#fiadoBox').hidden=$('#pixBox').hidden=true;$('#payMsg').textContent='';show('payView')};
+async function selectMethod(m){method=m;$('#payGrid').querySelectorAll('.pay').forEach(function(b){b.classList.toggle('sel',b.dataset.m===m)});
+ $('#cashBox').hidden=m!=='cash';$('#fiadoBox').hidden=m!=='fiado';$('#pixBox').hidden=m!=='pix';
+ if(m==='cash'){$('#received').value='';$('#changeMsg').textContent='';$('#received').focus()}
+ if(m==='fiado'){try{var cs=await api('/api/customers');$('#fiadoCustomer').innerHTML=cs.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+'</option>'}).join('')||'<option value="">Nenhum cliente cadastrado</option>'}catch(e){$('#payMsg').textContent=e.message}}
+ if(m==='pix'){try{var d=await api('/api/pix/payload?amount_cents='+totalCents());pixPayload=d.payload;drawQr($('#pixCanvas'),pixPayload)}
+  catch(e){$('#pixBox').hidden=true;var mm=$('#payMsg');mm.className='msg err';mm.textContent=e.message+' Cadastre a chave Pix no computador.'}}}
+$('#received').addEventListener('input',function(){var v=parseFloat(this.value.replace(',','.'))||0;var diff=Math.round(v*100)-totalCents();
+ $('#changeMsg').textContent=diff>=0?'Troco: '+brl(diff):'Faltam '+brl(-diff);$('#changeMsg').className='msg '+(diff>=0?'ok':'err')});
+$('#copyPix').onclick=async function(){try{await navigator.clipboard.writeText(pixPayload);this.textContent='Copiado!'}catch(e){this.textContent='Não foi possível copiar'}};
+$('#backBtn').onclick=function(){show('posView')};
+$('#confirmBtn').onclick=async function(){var m=$('#payMsg');m.className='msg';
+ if(!method){m.className='msg err';m.textContent='Escolha a forma de pagamento.';return}
+ var total=totalCents(),customerId=0;
+ if(method==='cash'){var v=Math.round((parseFloat($('#received').value.replace(',','.'))||0)*100);if(v<total){m.className='msg err';m.textContent='Valor recebido menor que o total.';return}}
+ if(method==='fiado'){customerId=Number($('#fiadoCustomer').value||0);if(!customerId){m.className='msg err';m.textContent='Fiado precisa de cliente cadastrado.';return}}
+ this.disabled=true;m.textContent='Registrando venda…';
+ try{var sale=await api('/api/sales',{method:'POST',body:{items:cart.map(function(i){return{code:i.code,quantity:i.qty}}),customer_id:customerId,payments:[{method:method,amount_cents:total}],discount_cents:0}});
+  if(method==='fiado')await api('/api/credit',{method:'POST',body:{customer_id:customerId,sale_id:sale.id,amount_cents:total,note:'Fiado pelo celular'}});
+  cart=[];render();show('posView');loadCash();var pm=$('#posMsg');pm.className='msg ok';pm.textContent='Venda '+sale.sale_number+' concluída: '+brl(total)+'.';$('#search').focus()}
+ catch(e){m.className='msg err';m.textContent=e.message}finally{this.disabled=false}};
+var stream=null;
+$('#scanBtn').onclick=async function(){var m=$('#posMsg');
+ if(!('BarcodeDetector' in window)||!navigator.mediaDevices){m.className='msg err';m.textContent='Este navegador não lê código pela câmera. Digite ou busque pelo nome.';return}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});var v=$('#cam');v.hidden=false;v.srcObject=stream;await v.play();
+  var det=new BarcodeDetector({formats:['ean_13','ean_8','code_128','code_39','upc_a','upc_e']});
+  var tick=async function(){if(!stream)return;try{var codes=await det.detect(v);
+    if(codes.length){stopCam();$('#search').value=codes[0].rawValue;$('#search').dispatchEvent(new Event('input'));return}}catch(e){}
+   requestAnimationFrame(tick)};tick()}
+ catch(e){m.className='msg err';m.textContent='Câmera não liberada (o acesso por Wi-Fi é HTTP, alguns navegadores bloqueiam). Busque pelo nome.'}};
+function stopCam(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}$('#cam').hidden=true}
+checkAuth();render();
+</script>
+<script>
+var QR_M_TABLE=[null,
+ [10,[[1,16]]],[16,[[1,28]]],[26,[[1,44]]],[18,[[2,32]]],[24,[[2,43]]],
+ [16,[[4,27]]],[18,[[4,31]]],[22,[[2,38],[2,39]]],[22,[[3,36],[2,37]]],
+ [26,[[4,43],[1,44]]],[30,[[1,50],[4,51]]],[22,[[6,36],[2,37]]],
+ [22,[[8,37],[1,38]]],[24,[[4,40],[5,41]]],[24,[[5,41],[5,42]]]];
+var QR_ALIGN=[null,[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],
+ [6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70]];
+var QR_REMAINDER=[0,0,7,7,7,7,7,0,0,0,0,0,0,0,3,3];
+var GF_EXP=[],GF_LOG=[];
+(function(){var x=1;for(var i=0;i<255;i++){GF_EXP[i]=x;GF_LOG[x]=i;x<<=1;if(x&0x100)x^=0x11d}for(var j=255;j<512;j++)GF_EXP[j]=GF_EXP[j-255]})();
+function gfMul(a,b){return (a&&b)?GF_EXP[GF_LOG[a]+GF_LOG[b]]:0}
+function rsDivisor(degree){
+  var result=[];for(var i=0;i<degree-1;i++)result.push(0);result.push(1);
+  var root=1;
+  for(var i2=0;i2<degree;i2++){
+    for(var j=0;j<result.length;j++){
+      result[j]=gfMul(result[j],root);
+      if(j+1<result.length)result[j]^=result[j+1];
+    }
+    root=gfMul(root,0x02);
+  }
+  return result;
+}
+function rsRemainder(data,divisor){
+  var result=divisor.map(function(){return 0});
+  data.forEach(function(b){
+    var factor=b^result.shift();result.push(0);
+    divisor.forEach(function(coef,i){result[i]^=gfMul(coef,factor)});
+  });
+  return result;
+}
+function qrDataCodewords(bytes,version){
+  var spec=QR_M_TABLE[version],ecLen=spec[0],groups=spec[1];
+  var dataCw=0;groups.forEach(function(g){dataCw+=g[0]*g[1]});
+  var bits=[];
+  function pushBits(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>>i)&1)}
+  pushBits(0x4,4);pushBits(bytes.length,version<=9?8:16);
+  bytes.forEach(function(b){pushBits(b,8)});
+  var cap=dataCw*8;
+  if(bits.length>cap)return null;
+  pushBits(0,Math.min(4,cap-bits.length));
+  while(bits.length%8)bits.push(0);
+  var pad=[0xec,0x11],pi=0;
+  while(bits.length<cap){pushBits(pad[pi++%2],8)}
+  var codewords=[];
+  for(var i=0;i<bits.length;i+=8){
+    var cw=0;for(var j=0;j<8;j++)cw=(cw<<1)|bits[i+j];
+    codewords.push(cw);
+  }
+  var blocks=[],k=0,divisor=rsDivisor(ecLen);
+  groups.forEach(function(g){
+    for(var n=0;n<g[0];n++){
+      var block=codewords.slice(k,k+g[1]);k+=g[1];
+      blocks.push({data:block,ec:rsRemainder(block,divisor)});
+    }
+  });
+  var out=[],maxData=Math.max.apply(null,blocks.map(function(b){return b.data.length}));
+  for(var i2=0;i2<maxData;i2++)blocks.forEach(function(b){if(i2<b.data.length)out.push(b.data[i2])});
+  for(var i3=0;i3<ecLen;i3++)blocks.forEach(function(b){out.push(b.ec[i3])});
+  return out;
+}
+function qrMatrix(text){
+  var bytes=Array.prototype.slice.call(new TextEncoder().encode(String(text)));
+  var version=0,codewords=null;
+  for(var v=1;v<=15;v++){
+    var spec=QR_M_TABLE[v],dataCw=0;
+    spec[1].forEach(function(g){dataCw+=g[0]*g[1]});
+    if(4+(v<=9?8:16)+bytes.length*8<=dataCw*8){version=v;codewords=qrDataCodewords(bytes,v);break}
+  }
+  if(!codewords)throw new Error('Código Pix longo demais para o QR.');
+  var size=17+4*version;
+  var modules=[],isFunc=[];
+  for(var y=0;y<size;y++){modules.push(new Array(size).fill(0));isFunc.push(new Array(size).fill(false))}
+  function setFunc(x,y,val){if(x>=0&&x<size&&y>=0&&y<size){modules[y][x]=val?1:0;isFunc[y][x]=true}}
+  /* Localizadores + separadores */
+  [[0,0],[size-7,0],[0,size-7]].forEach(function(corner){
+    for(var dy=-1;dy<=7;dy++)for(var dx=-1;dx<=7;dx++){
+      var dist=Math.max(Math.abs(dx-3),Math.abs(dy-3));
+      setFunc(corner[0]+dx,corner[1]+dy,dist!==2&&dist!==4);
+    }
+  });
+  /* Temporização */
+  for(var i=8;i<size-8;i++){setFunc(i,6,i%2===0);setFunc(6,i,i%2===0)}
+  /* Alinhamento */
+  var centers=QR_ALIGN[version];
+  centers.forEach(function(cy){centers.forEach(function(cx){
+    var corner=(cx===centers[0]&&cy===centers[0])||(cx===centers[centers.length-1]&&cy===centers[0])||(cx===centers[0]&&cy===centers[centers.length-1]);
+    if(corner&&centers.length>1)return;
+    for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++)
+      setFunc(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);
+  })});
+  /* Reserva formato/versão + módulo escuro */
+  for(var i2=0;i2<9;i2++){if(i2!==6){setFunc(8,i2,0);setFunc(i2,8,0)}}
+  for(var i3=0;i3<8;i3++){setFunc(size-1-i3,8,0);setFunc(8,size-1-i3,0)}
+  setFunc(8,size-8,1);
+  if(version>=7){
+    var rem=version;
+    for(var i4=0;i4<12;i4++)rem=(rem<<1)^((rem>>>11)*0x1f25);
+    var vbits=(version<<12)|rem;
+    for(var i5=0;i5<18;i5++){
+      var bit=(vbits>>>i5)&1;
+      setFunc(size-11+(i5%3),Math.floor(i5/3),bit);
+      setFunc(Math.floor(i5/3),size-11+(i5%3),bit);
+    }
+  }
+  /* Dados em zigue-zague */
+  var dataBits=[];
+  codewords.forEach(function(cw){for(var i6=7;i6>=0;i6--)dataBits.push((cw>>>i6)&1)});
+  for(var i7=0;i7<QR_REMAINDER[version];i7++)dataBits.push(0);
+  var idx=0;
+  for(var right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(var vert=0;vert<size;vert++){
+      for(var j=0;j<2;j++){
+        var x=right-j;
+        var upward=((right+1)&2)===0;
+        var yy=upward?size-1-vert:vert;
+        if(!isFunc[yy][x]&&idx<dataBits.length)modules[yy][x]=dataBits[idx++];
+      }
+    }
+  }
+  function maskBit(mask,x,y){
+    switch(mask){
+      case 0:return (x+y)%2===0;
+      case 1:return y%2===0;
+      case 2:return x%3===0;
+      case 3:return (x+y)%3===0;
+      case 4:return (Math.floor(y/2)+Math.floor(x/3))%2===0;
+      case 5:return (x*y)%2+(x*y)%3===0;
+      case 6:return ((x*y)%2+(x*y)%3)%2===0;
+      default:return ((x+y)%2+(x*y)%3)%2===0;
+    }
+  }
+  function drawFormat(m,modulesRef){
+    var data=mask; /* nível M = 0 */
+    var rem2=data;
+    for(var i8=0;i8<10;i8++)rem2=(rem2<<1)^((rem2>>>9)*0x537);
+    var bits=((data<<10)|rem2)^0x5412;
+    function gb(i9){return (bits>>>i9)&1}
+    for(var i10=0;i10<=5;i10++)modulesRef[i10][8]=gb(i10);
+    modulesRef[7][8]=gb(6);modulesRef[8][8]=gb(7);modulesRef[8][7]=gb(8);
+    for(var i11=9;i11<15;i11++)modulesRef[8][14-i11]=gb(i11);
+    for(var i12=0;i12<8;i12++)modulesRef[8][size-1-i12]=gb(i12);
+    for(var i13=8;i13<15;i13++)modulesRef[size-15+i13][8]=gb(i13);
+    modulesRef[size-8][8]=1;
+  }
+  function penalty(m){
+    var score=0,x,y;
+    function runScore(line){
+      var s=0,run=1;
+      for(var i14=1;i14<=line.length;i14++){
+        if(i14<line.length&&line[i14]===line[i14-1])run++;
+        else{if(run>=5)s+=run-2;run=1}
+      }
+      return s;
+    }
+    for(y=0;y<size;y++){score+=runScore(m[y]);score+=runScore(m.map(function(row){return row[y]}))}
+    for(y=0;y<size-1;y++)for(x=0;x<size-1;x++)
+      if(m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1])score+=3;
+    var pat1=[1,0,1,1,1,0,1,0,0,0,0],pat2=[0,0,0,0,1,0,1,1,1,0,1];
+    function patScore(line){
+      var s=0;
+      for(var i15=0;i15+11<=line.length;i15++){
+        var a=true,b=true;
+        for(var j2=0;j2<11;j2++){if(line[i15+j2]!==pat1[j2])a=false;if(line[i15+j2]!==pat2[j2])b=false}
+        if(a||b)s+=40;
+      }
+      return s;
+    }
+    for(y=0;y<size;y++){score+=patScore(m[y]);score+=patScore(m.map(function(row){return row[y]}))}
+    var dark=0;m.forEach(function(row){row.forEach(function(c){dark+=c})});
+    var pct=dark*100/(size*size);
+    score+=Math.floor(Math.abs(pct-50)/5)*10;
+    return score;
+  }
+  var best=null,bestScore=Infinity;
+  for(var mask=0;mask<8;mask++){
+    var copy=modules.map(function(row){return row.slice()});
+    for(var y2=0;y2<size;y2++)for(var x2=0;x2<size;x2++)
+      if(!isFunc[y2][x2]&&maskBit(mask,x2,y2))copy[y2][x2]^=1;
+    drawFormat(mask,copy);
+    var sc=penalty(copy);
+    if(sc<bestScore){bestScore=sc;best=copy}
+  }
+  return {modules:best,version:version,size:size};
+}
+function drawQr(canvas,text){
+  var qr=qrMatrix(text),quiet=4,scale=8;
+  var px=(qr.size+quiet*2)*scale;
+  canvas.width=px;canvas.height=px;
+  var ctx=canvas.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,px,px);
+  ctx.fillStyle='#081a38';
+  for(var y=0;y<qr.size;y++)for(var x=0;x<qr.size;x++)
+    if(qr.modules[y][x])ctx.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale);
+  canvas.dataset.qrVersion=String(qr.version);
+  return qr;
+}
+</script>
+</body></html>

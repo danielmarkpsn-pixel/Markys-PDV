@@ -686,10 +686,14 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
  </div>
 </section>
 <section id="view-connection" class="app-view" hidden>
-<div class="page-heading"><div><span class="eyebrow">CONEXÃO LOCAL</span><h2>Conexão</h2><p class="muted">Endereços para acessar o MARKYS PDV em outros dispositivos da mesma rede.</p></div></div>
+<div class="page-heading"><div><span class="eyebrow">CONEXÃO LOCAL</span><h2>Conexão</h2><p class="muted">Endereços para acessar o MARKYS PDV em outros dispositivos da mesma rede — incluindo o caixa no celular.</p></div></div>
+<section class="lan-access-card" aria-labelledby="lanSystemTitle">
+ <div class="lan-access-heading"><div><span class="eyebrow">REDE DA LOJA</span><h3 id="lanSystemTitle">Acessar o sistema em outro dispositivo</h3><p>Use o endereço abaixo em outro computador da mesma rede Wi-Fi ou cabo.</p></div><span class="lan-online"><i></i> Servidor ativo</span></div>
+ <div class="lan-primary-link"><div><small>ENDEREÇO DO SISTEMA</small><a href="http://markyspdv.local:2222" target="_blank" rel="noopener">http://markyspdv.local:2222</a><span>Depende do suporte a mDNS na rede. O computador principal precisa permanecer ligado com o MARKYS PDV aberto.</span></div><button type="button" class="lan-copy" data-copy-url="http://markyspdv.local:2222">Copiar link</button></div>
+</section>
 <section class="lan-access-card" aria-labelledby="lanAccessTitle">
- <div class="lan-access-heading"><div><span class="eyebrow">ENDEREÇOS DISPONÍVEIS</span><h3 id="lanAccessTitle">Escolha como conectar</h3><p>Use um dos endereços abaixo no outro dispositivo conectado à mesma rede.</p></div><span class="lan-online"><i></i> Servidor ativo</span></div>
- <div class="lan-primary-link"><div><small>ENDEREÇO PRINCIPAL</small><a href="http://markyspdv.local:2222" target="_blank" rel="noopener">http://markyspdv.local:2222</a><span>Use este endereço primeiro. Depende do suporte a mDNS na rede.</span></div><button type="button" class="lan-copy" data-copy-url="http://markyspdv.local:2222">Copiar link</button></div>
+ <div class="lan-access-heading"><div><span class="eyebrow">PDV MOBILE REMOTO</span><h3 id="lanAccessTitle">Caixa no celular</h3><p>Aponte a câmera do celular para o QR Code: abre só a frente de caixa, no mesmo Wi-Fi, vendendo no mesmo caixa deste computador. No celular entra com o mesmo usuário e senha.</p></div><span class="lan-online"><i></i> Mesmo Wi-Fi</span></div>
+ <div class="lan-primary-link"><div><small>ENDEREÇO PRINCIPAL</small><a href="http://markyspdv.local:2222/mobile" target="_blank" rel="noopener">http://markyspdv.local:2222/mobile</a><span>Use este endereço primeiro. Depende do suporte a mDNS na rede.</span></div><button type="button" class="lan-copy" data-copy-url="http://markyspdv.local:2222/mobile">Copiar link</button></div>
  <div class="lan-ip-area"><div class="lan-ip-title"><strong>Endereço alternativo por IP</strong><button type="button" class="secondary lan-refresh" id="refreshLanLinks">Atualizar</button></div><div id="lanAddresses" class="lan-address-list"><span class="muted">Detectando endereços desta rede…</span></div></div>
  <p class="lan-footnote" id="lanStatus">Os links funcionam somente na mesma rede local. O computador principal precisa permanecer ligado com o MARKYS PDV aberto.</p>
  <div class="lan-warning">Acesso local por HTTP, sem criptografia. Compartilhe somente em uma rede privada e confiável. Não encaminhe a porta 2222 para a internet.</div>
@@ -1127,9 +1131,9 @@ async function loadLanAddresses(){
   if(!Array.isArray(data.addresses)||!data.addresses.length){
    target.innerHTML='<span class="muted">Nenhum IPv4 privado foi detectado. Confira se o computador está conectado ao Wi-Fi ou cabo.</span>';
   }else{
-   target.innerHTML=data.addresses.map(item=>'<div class="lan-address-item"><div class="lan-qr-wrap"><img class="lan-qr" src="/api/network/qr?ip='+encodeURIComponent(item.ip)+'" alt="QR Code para '+esc(item.url)+'"><div><small>'+('CONEXÃO LOCAL'+(item.interface&&!/^\d+$/.test(String(item.interface))?' · '+esc(item.interface):''))+'</small><a href="'+esc(item.url)+'" target="_blank" rel="noopener">'+esc(item.url)+'</a><button type="button" class="secondary" data-copy-url="'+esc(item.url)+'">Copiar endereço</button></div></div></div>').join('');
+   target.innerHTML=data.addresses.map(item=>{const murl=item.mobile_url||(item.url+'/mobile');return '<div class="lan-address-item"><div class="lan-qr-wrap"><img class="lan-qr" src="/api/network/qr?path=/mobile&ip='+encodeURIComponent(item.ip)+'" alt="QR Code do caixa no celular '+esc(murl)+'"><div><small>'+('CAIXA NO CELULAR'+(item.interface&&!/^\d+$/.test(String(item.interface))?' · '+esc(item.interface):''))+'</small><a href="'+esc(murl)+'" target="_blank" rel="noopener">'+esc(murl)+'</a><button type="button" class="secondary" data-copy-url="'+esc(murl)+'">Copiar endereço</button></div></div></div>'}).join('');
   }
-  status.textContent='Os links funcionam somente na mesma rede local.';
+  status.textContent='Aponte a câmera do celular para o QR Code, com o celular no mesmo Wi-Fi deste computador.';
  }catch(error){
   target.innerHTML='<span class="muted">Não foi possível carregar os endereços. Atualize a página ou use http://markyspdv.local:2222.</span>';
   status.textContent='A descoberta por IP depende do servidor estar conectado à rede local.';
@@ -3136,3 +3140,36 @@ body.r4-license-banner-on #appShell:not(.pos-only) #mainContent{padding-bottom:1
   },true);
 })();
 </script>
+
+<style>
+/* Padronização de botões dos módulos (dan, 2026-12-20): mesmo tamanho e mesma posição.
+   Fora da frente de caixa clássica (#view-sale) e do pagamento numerado (#paymentModal). */
+.app-view:not(#view-sale) button:not(.nav-button):not(.quick-action),
+.customer-picker button{
+ height:44px!important;min-height:44px!important;width:210px!important;min-width:210px!important;max-width:100%!important;
+ padding:0 18px!important;font-size:14px!important;font-weight:700!important;line-height:1!important;
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px;
+ border-radius:14px!important;white-space:nowrap;box-sizing:border-box;vertical-align:middle}
+.app-view:not(#view-sale) table button{
+ height:38px!important;min-height:38px!important;width:96px!important;min-width:96px!important;padding:0 14px!important;font-size:13px!important}
+.app-view:not(#view-sale) .product-form-actions,
+.app-view:not(#view-sale) .quote-actions,
+.app-view:not(#view-sale) .actions{
+ display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:10px!important;flex-wrap:wrap}
+.app-view:not(#view-sale) .product-form-actions p{margin-right:auto}
+.app-view:not(#view-sale) .panel-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px!important;flex-wrap:wrap}
+.app-view:not(#view-sale) .panel-heading>button{margin-left:auto}
+.app-view:not(#view-sale) form .grid>button,.app-view:not(#view-sale) .grid>button{align-self:end;justify-self:end}
+.app-view:not(#view-sale) .product-tab{width:auto!important;min-width:0!important;padding:0 16px!important}
+.app-view:not(#view-sale) .mini-create button{justify-self:end}
+.app-view:not(#view-sale) .lan-copy,.app-view:not(#view-sale) .lan-refresh{margin-left:auto}
+#view-connection .lan-access-card{margin-bottom:18px}
+.app-view:not(#view-sale) a[href$=".csv"]{height:44px!important;min-height:44px!important;width:210px!important;min-width:210px!important;max-width:100%!important;padding:0 10px!important;font-size:12.5px!important;font-weight:700!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;text-align:center;border-radius:14px!important;box-sizing:border-box}
+#openCash{display:grid;gap:10px}#openCash button{justify-self:end}
+#view-cash .cash-movement-actions,.app-view:not(#view-sale) .grid:has(>button){justify-items:end}
+
+@media(max-width:620px){
+ .app-view:not(#view-sale) button:not(.nav-button):not(.quick-action){width:170px!important;min-width:170px!important}
+ .app-view:not(#view-sale) table button{width:84px!important;min-width:84px!important}
+}
+</style>

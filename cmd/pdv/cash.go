@@ -22,13 +22,13 @@ func (a *App) cash(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		var id,opening int64
-		var terminal,openedAt string
-		err=a.db.QueryRow(`SELECT id,terminal_code,opened_at,opening_amount_cents FROM cash_sessions WHERE status='open' AND terminal_id=? ORDER BY id DESC LIMIT 1`,terminalID).Scan(&id,&terminal,&openedAt,&opening)
+		var terminal,openedAt,operatorName string
+		err=a.db.QueryRow(`SELECT cs.id,cs.terminal_code,cs.opened_at,cs.opening_amount_cents,COALESCE(u.display_name,'') FROM cash_sessions cs LEFT JOIN users u ON u.id=cs.opened_by WHERE cs.status='open' AND cs.terminal_id=? ORDER BY cs.id DESC LIMIT 1`,terminalID).Scan(&id,&terminal,&openedAt,&opening,&operatorName)
 		if errors.Is(err,sql.ErrNoRows) { jsonOut(w,200,map[string]any{"open":false,"terminal_id":terminalID,"terminal_code":terminalName}); return }
 		if err!=nil { http.Error(w,"Erro ao consultar caixa",500); return }
 		totals,err:=cashPaymentTotals(a.db,id)
 		if err!=nil { http.Error(w,"Erro ao calcular pagamentos do caixa",500); return }
-		jsonOut(w,200,map[string]any{"open":true,"id":id,"terminal_id":terminalID,"terminal_code":terminal,"opened_at":openedAt,"opening_amount_cents":opening,"cash_received_cents":totals["cash"],"pix_received_cents":totals["pix"],"debit_received_cents":totals["debit"],"credit_received_cents":totals["credit"],"voucher_received_cents":totals["voucher"],"total_sales_received_cents":totals["cash"]+totals["pix"]+totals["debit"]+totals["credit"]+totals["voucher"],"expected_cash_cents":opening+totals["cash"]})
+		jsonOut(w,200,map[string]any{"open":true,"id":id,"terminal_id":terminalID,"terminal_code":terminal,"opened_at":openedAt,"operator_name":operatorName,"opening_amount_cents":opening,"cash_received_cents":totals["cash"],"pix_received_cents":totals["pix"],"debit_received_cents":totals["debit"],"credit_received_cents":totals["credit"],"voucher_received_cents":totals["voucher"],"total_sales_received_cents":totals["cash"]+totals["pix"]+totals["debit"]+totals["credit"]+totals["voucher"],"expected_cash_cents":opening+totals["cash"]})
 	case http.MethodPost:
 		r.Body=http.MaxBytesReader(w,r.Body,1<<20)
 		var req cashRequest

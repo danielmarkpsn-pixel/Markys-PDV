@@ -650,8 +650,7 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
 </form></section>
 <section id="stockOps" class="app-view" hidden><h2>Movimentações de estoque</h2><p class="note">Todos os produtos cadastrados aparecem abaixo com código, nome, fornecedor e saldo atual.</p><section><div class="table-wrap"><table><thead><tr><th>Código</th><th>Nome</th><th>Fornecedor</th><th>Quantidade</th></tr></thead><tbody id="stockProductRows"><tr><td colspan="4">Carregando produtos…</td></tr></tbody></table></div></section><p class="note">Registre entradas, saídas e ajustes. Em ajuste, informe a quantidade final desejada. Todas as alterações ficam no histórico e na auditoria.</p><form id="movementForm"><div class="grid"><select name="product_id" id="movementProduct" required><option value="">Selecione o produto</option></select><select name="type"><option value="entry">Entrada de estoque</option><option value="exit">Saída de estoque</option><option value="adjustment">Ajustar para quantidade final</option></select><input name="quantity" type="number" min="0.001" step="0.001" placeholder="Quantidade" required><input name="note" placeholder="Motivo / documento / observação" maxlength="500" required><button>Registrar movimentação</button></div></form><p id="movementMessage"></p><div class="grid" style="margin:12px 0"><button type="button" class="secondary" id="refreshMovements">Atualizar histórico</button><button type="button" class="secondary" id="printStock">Imprimir estoque / salvar PDF</button><a href="/api/reports/stock.csv" style="display:block;text-align:center;padding:11px;border-radius:8px;background:#24334b;color:#e5e7eb;text-decoration:none">Exportar estoque para Excel (CSV)</a><a href="/api/reports/movements.csv" style="display:block;text-align:center;padding:11px;border-radius:8px;background:#24334b;color:#e5e7eb;text-decoration:none">Exportar movimentações para Excel (CSV)</a></div><div class="table-wrap"><table><thead><tr><th>Data</th><th>SKU</th><th>Produto</th><th>Tipo</th><th>Variação</th><th>Motivo</th></tr></thead><tbody id="movementRows"><tr><td colspan="6">Carregando histórico…</td></tr></tbody></table></div></section><section id="view-productList" class="app-view" hidden><h2>Produtos cadastrados</h2>
 <div class="xml-import-bar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-<button type="button" id="xmlImportButton" style="width:210px;height:44px">⬆ Importar XML</button>
-<input type="file" id="xmlImportFile" accept=".xml,text/xml,application/xml" hidden>
+<label id="xmlImportButton" style="width:210px;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border-radius:12px;background:linear-gradient(110deg,#d9c18b,#a8874d);color:#172033;font-weight:700;position:relative;overflow:hidden">⬆ Importar XML<input type="file" id="xmlImportFile" accept=".xml,text/xml,application/xml" style="position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0"></label>
 <span class="muted">XML da nota do fornecedor (NF-e) ou catálogo: cadastra produtos novos e dá entrada no estoque dos que já existem.</span>
 </div>
 <div id="xmlImportPanel" hidden style="margin-bottom:16px">
@@ -718,6 +717,22 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
  <div class="lan-warning">Acesso local por HTTP, sem criptografia. Compartilhe somente em uma rede privada e confiável. Não encaminhe a porta 2222 para a internet.</div>
 </section>
 </section></main></div>
+<script>
+/* Rede de segurança: erro na tela vira mensagem + log, nunca fecha o sistema. */
+(function(){
+ function report(kind,msg){
+  try{fetch('/api/client-log',{method:'POST',body:kind+': '+msg,keepalive:true}).catch(function(){})}catch(_){}
+  var box=document.getElementById('globalErrorBox');
+  if(!box){box=document.createElement('div');box.id='globalErrorBox';
+   box.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:min(640px,92vw);padding:14px 18px;border-radius:14px;background:#3b1220;color:#ffe4e6;border:1px solid #f43f5e66;font:600 14px/1.5 Segoe UI,Arial;box-shadow:0 18px 50px #000a';
+   document.body.appendChild(box);}
+  box.textContent='Algo deu errado nessa operação, mas o sistema continua aberto. '+msg;
+  clearTimeout(box._t);box._t=setTimeout(function(){box.remove()},9000);
+ }
+ window.addEventListener('error',function(e){report('erro-js',(e.message||'erro desconhecido')+(e.filename?' em '+e.filename+':'+e.lineno:''))});
+ window.addEventListener('unhandledrejection',function(e){var r=e.reason;report('promessa-rejeitada',(r&&r.message)||String(r||'erro desconhecido'))});
+})();
+</script>
 <script>
 /* Identidade persistente do terminal: cada navegador mantém seu próprio caixa. */
 (function(){
@@ -1264,16 +1279,39 @@ function renderXml(){
  const nfe=xmlItems.some(i=>i.is_nfe);
  $('xmlImportHint').textContent=nfe?'Nota fiscal detectada: o valor da nota é o CUSTO de compra. O preço de venda foi sugerido pela margem — confira e ajuste antes de confirmar.':'Planilha/catálogo detectado: o preço do arquivo já é o preço de VENDA e a quantidade vira o estoque. Confira antes de confirmar.';
 }
-$('xmlImportButton').addEventListener('click',()=>$('xmlImportFile').click());
+function xmlLog(m){try{fetch('/api/client-log',{method:'POST',body:'importar-xml: '+m,keepalive:true}).catch(()=>{})}catch(_){}}
+function readFileText(f){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=()=>reject(new Error('Não foi possível ler o arquivo escolhido.'));r.onabort=()=>reject(new Error('Leitura do arquivo cancelada.'));r.readAsText(f)})}
+async function xmlPreview(content,name){
+ xmlLog('enviando prévia de '+name+' ('+content.length+' caracteres)');
+ $('xmlImportMessage').textContent='Lendo o arquivo…'; $('xmlImportPanel').hidden=false;
+ const res=await fetch('/api/products/import-xml/preview',{method:'POST',headers:{'Content-Type':'application/xml'},body:content});
+ const txt=await res.text(); xmlLog('prévia respondeu '+res.status);
+ if(!res.ok)throw new Error(txt||'Não foi possível ler esse XML.');
+ xmlItems=JSON.parse(txt).items||[]; renderXml();
+ $('xmlImportMessage').textContent=xmlItems.length+' produto(s) encontrados no arquivo. Desmarque o que não quer importar.';
+}
+// No app Windows, o clique usa o diálogo NATIVO (o input do WebView2 fazia
+// a janela sumir ao escolher o arquivo). No navegador, segue o input.
+$('xmlImportButton').addEventListener('click',async e=>{
+ const bridge=window.go&&window.go.main&&window.go.main.DesktopBridge;
+ if(!bridge||!bridge.OpenXMLFile)return;
+ e.preventDefault();
+ try{
+  xmlLog('abrindo diálogo nativo de arquivo');
+  const picked=await bridge.OpenXMLFile();
+  if(!picked||!picked.name){xmlLog('diálogo cancelado');return}
+  await xmlPreview(picked.content,picked.name);
+ }catch(err){xmlLog('erro: '+(err&&err.message||err));$('xmlImportPanel').hidden=false;$('xmlImportMessage').textContent=(err&&err.message)||String(err)}
+});
 $('xmlImportFile').addEventListener('change',async e=>{
- const f=e.target.files[0]; e.target.value=''; if(!f)return;
+ const input=e.target, f=input.files&&input.files[0]; if(!f)return;
+ xmlLog('arquivo escolhido: '+f.name+' ('+f.size+' bytes)');
  $('xmlImportMessage').textContent='Lendo o arquivo…'; $('xmlImportPanel').hidden=false;
  try{
-  const res=await fetch('/api/products/import-xml/preview',{method:'POST',headers:{'Content-Type':'application/xml'},body:await f.text()});
-  const txt=await res.text(); if(!res.ok)throw new Error(txt||'Não foi possível ler esse XML.');
-  xmlItems=JSON.parse(txt).items||[]; renderXml();
-  $('xmlImportMessage').textContent=xmlItems.length+' produto(s) encontrados no arquivo. Desmarque o que não quer importar.';
- }catch(err){$('xmlImportMessage').textContent=err.message}
+  const content=await readFileText(f);
+  await xmlPreview(content,f.name);
+ }catch(err){xmlLog('erro: '+(err&&err.message));$('xmlImportMessage').textContent=(err&&err.message)||'Não foi possível ler esse XML.'}
+ input.value='';
 });
 $('xmlMargin').addEventListener('input',()=>{xmlItems.forEach((it,i)=>{const inp=document.querySelector('[data-xml-price="'+i+'"]');if(inp&&!it.duplicate)inp.value=(Math.round(it.cost*(1+Number($('xmlMargin').value||0)/100)*100)/100).toFixed(2)})});
 $('xmlImportCancel').addEventListener('click',()=>{$('xmlImportPanel').hidden=true;xmlItems=[]});

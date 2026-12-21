@@ -726,7 +726,7 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
   if(!box){box=document.createElement('div');box.id='globalErrorBox';
    box.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:min(640px,92vw);padding:14px 18px;border-radius:14px;background:#3b1220;color:#ffe4e6;border:1px solid #f43f5e66;font:600 14px/1.5 Segoe UI,Arial;box-shadow:0 18px 50px #000a';
    document.body.appendChild(box);}
-  box.textContent='Algo deu errado nessa operação, mas o sistema continua aberto. '+msg;
+  box.textContent='Algo deu errado nessa operação, mas o sistema continua aberto. Tente de novo; se repetir, chame o suporte.';
   clearTimeout(box._t);box._t=setTimeout(function(){box.remove()},9000);
  }
  window.addEventListener('error',function(e){report('erro-js',(e.message||'erro desconhecido')+(e.filename?' em '+e.filename+':'+e.lineno:''))});
@@ -1702,7 +1702,7 @@ header .sidebar-brand-name,header .brand-name,header h1{color:#fff!important}
  });
  /* Atalhos: F1 cliente, S+A+Enter sair, Enter/Espaço no diálogo */
  const held=new Set();
- document.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
+ document.addEventListener('keyup',e=>held.delete(String(e.key||'').toLowerCase()));
  window.addEventListener('blur',()=>held.clear());
  document.addEventListener('keydown',e=>{
    if(!done.hidden){
@@ -1712,7 +1712,7 @@ header .sidebar-brand-name,header .brand-name,header h1{color:#fff!important}
      return;
    }
    if(!saleView||saleView.hidden)return;
-   const k=e.key.toLowerCase();
+   const k=String(e.key||'').toLowerCase();
    if(k==='s'||k==='a')held.add(k);
    if(e.key==='Enter'&&held.has('s')&&held.has('a')){
      e.preventDefault();e.stopPropagation();held.clear();

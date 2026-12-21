@@ -648,7 +648,26 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
 <div class="product-form-section" id="product-stock"><div class="section-heading"><span class="section-number">03</span><div><h4>Estoque inicial</h4><p>Informe a quantidade disponível no momento do cadastro.</p></div></div><div class="grid"><label class="field-label">Quantidade inicial<input name="stock" type="number" min="0" step="0.001" value="0" required></label><div class="stock-hint"><span class="stock-hint-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m3 10 13-7 13 7-13 7zM3 10v14l13 7 13-7V10M16 17v14"/><path d="M8 13v8m5-5v8m7-10v8"/></svg></span><div><strong>Controle de estoque integrado</strong><p>As vendas atualizam o saldo automaticamente. Entradas, saídas e ajustes ficam no histórico.</p></div></div></div></div>
 <div class="product-form-actions"><p id="message" role="status"></p><button class="save-product-button">✓ Salvar produto</button></div>
 </form></section>
-<section id="stockOps" class="app-view" hidden><h2>Movimentações de estoque</h2><p class="note">Todos os produtos cadastrados aparecem abaixo com código, nome, fornecedor e saldo atual.</p><section><div class="table-wrap"><table><thead><tr><th>Código</th><th>Nome</th><th>Fornecedor</th><th>Quantidade</th></tr></thead><tbody id="stockProductRows"><tr><td colspan="4">Carregando produtos…</td></tr></tbody></table></div></section><p class="note">Registre entradas, saídas e ajustes. Em ajuste, informe a quantidade final desejada. Todas as alterações ficam no histórico e na auditoria.</p><form id="movementForm"><div class="grid"><select name="product_id" id="movementProduct" required><option value="">Selecione o produto</option></select><select name="type"><option value="entry">Entrada de estoque</option><option value="exit">Saída de estoque</option><option value="adjustment">Ajustar para quantidade final</option></select><input name="quantity" type="number" min="0.001" step="0.001" placeholder="Quantidade" required><input name="note" placeholder="Motivo / documento / observação" maxlength="500" required><button>Registrar movimentação</button></div></form><p id="movementMessage"></p><div class="grid" style="margin:12px 0"><button type="button" class="secondary" id="refreshMovements">Atualizar histórico</button><button type="button" class="secondary" id="printStock">Imprimir estoque / salvar PDF</button><a href="/api/reports/stock.csv" style="display:block;text-align:center;padding:11px;border-radius:8px;background:#24334b;color:#e5e7eb;text-decoration:none">Exportar estoque para Excel (CSV)</a><a href="/api/reports/movements.csv" style="display:block;text-align:center;padding:11px;border-radius:8px;background:#24334b;color:#e5e7eb;text-decoration:none">Exportar movimentações para Excel (CSV)</a></div><div class="table-wrap"><table><thead><tr><th>Data</th><th>SKU</th><th>Produto</th><th>Tipo</th><th>Variação</th><th>Motivo</th></tr></thead><tbody id="movementRows"><tr><td colspan="6">Carregando histórico…</td></tr></tbody></table></div></section><section id="view-productList" class="app-view" hidden><h2>Produtos cadastrados</h2><div class="grid" style="margin-bottom:12px"><input id="productSearch" placeholder="Pesquisar por nome ou código de barras / SKU" autocomplete="off"><label class="muted">Alerta de estoque baixo (até)<input id="lowStockLimit" type="number" min="0" step="0.001" value="5"></label><label style="display:flex;align-items:center;gap:8px;color:var(--muted)"><input id="onlyLowStock" type="checkbox" style="width:auto">Mostrar somente estoque baixo</label></div><p id="stockAlert" class="note"></p><div class="table-wrap"><table><thead><tr><th>SKU</th><th>Imagem</th><th>Código de barras</th><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Margem</th><th>Estoque</th><th>Situação</th><th>Ação</th></tr></thead><tbody id="productRows"><tr><td colspan="6">Carregando…</td></tr></tbody></table></div></section>
+<section id="stockOps" class="app-view" hidden><h2>Movimentações de estoque</h2><p class="note">Todos os produtos cadastrados aparecem abaixo com código, nome, fornecedor e saldo atual.</p><section><div class="table-wrap"><table><thead><tr><th>Código</th><th>Nome</th><th>Fornecedor</th><th>Quantidade</th></tr></thead><tbody id="stockProductRows"><tr><td colspan="4">Carregando produtos…</td></tr></tbody></table></div></section><p class="note">Registre entradas, saídas e ajustes. Em ajuste, informe a quantidade final desejada. Todas as alterações ficam no histórico e na auditoria.</p><form id="movementForm"><div class="grid"><select name="product_id" id="movementProduct" required><option value="">Selecione o produto</option></select><select name="type"><option value="entry">Entrada de estoque</option><option value="exit">Saída de estoque</option><option value="adjustment">Ajustar para quantidade final</option></select><input name="quantity" type="number" min="0.001" step="0.001" placeholder="Quantidade" required><input name="note" placeholder="Motivo / documento / observação" maxlength="500" required><button>Registrar movimentação</button></div></form><p id="movementMessage"></p><div class="grid" style="margin:12px 0"><button type="button" class="secondary" id="refreshMovements">Atualizar histórico</button><button type="button" class="secondary" id="printStock">Imprimir estoque / salvar PDF</button><a href="/api/reports/stock.csv" style="display:block;text-align:center;padding:11px;border-radius:8px;background:#24334b;color:#e5e7eb;text-decoration:none">Exportar estoque para Excel (CSV)</a><a href="/api/reports/movements.csv" style="display:block;text-align:center;padding:11px;border-radius:8px;background:#24334b;color:#e5e7eb;text-decoration:none">Exportar movimentações para Excel (CSV)</a></div><div class="table-wrap"><table><thead><tr><th>Data</th><th>SKU</th><th>Produto</th><th>Tipo</th><th>Variação</th><th>Motivo</th></tr></thead><tbody id="movementRows"><tr><td colspan="6">Carregando histórico…</td></tr></tbody></table></div></section><section id="view-productList" class="app-view" hidden><h2>Produtos cadastrados</h2>
+<div class="xml-import-bar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+<button type="button" id="xmlImportButton" style="width:210px;height:44px">⬆ Importar XML</button>
+<input type="file" id="xmlImportFile" accept=".xml,text/xml,application/xml" hidden>
+<span class="muted">XML da nota do fornecedor (NF-e) ou catálogo: cadastra produtos novos e dá entrada no estoque dos que já existem.</span>
+</div>
+<div id="xmlImportPanel" hidden style="margin-bottom:16px">
+<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:10px">
+<label class="field-label">Margem sobre o custo (%)<input id="xmlMargin" type="number" min="0" step="1" value="40" style="width:140px"></label>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="xmlUpdateDuplicates" checked style="width:auto">Produto já cadastrado: somar a quantidade da nota no estoque (entrada de mercadoria)</label>
+</div>
+<p class="note" id="xmlImportHint"></p>
+<div class="table-wrap"><table><thead><tr><th>Importar</th><th>Código</th><th>Produto</th><th>Código de barras</th><th>Qtd. da nota</th><th>Custo unitário</th><th>Preço de venda (R$)</th><th>Situação</th></tr></thead><tbody id="xmlImportRows"></tbody></table></div>
+<div style="display:flex;gap:12px;justify-content:flex-end;margin-top:12px">
+<button type="button" class="secondary" id="xmlImportCancel" style="width:210px;height:44px">Cancelar</button>
+<button type="button" id="xmlImportConfirm" style="width:210px;height:44px">Confirmar importação</button>
+</div>
+<p id="xmlImportMessage" role="status"></p>
+</div>
+<div class="grid" style="margin-bottom:12px"><input id="productSearch" placeholder="Pesquisar por nome ou código de barras / SKU" autocomplete="off"><label class="muted">Alerta de estoque baixo (até)<input id="lowStockLimit" type="number" min="0" step="0.001" value="5"></label><label style="display:flex;align-items:center;gap:8px;color:var(--muted)"><input id="onlyLowStock" type="checkbox" style="width:auto">Mostrar somente estoque baixo</label></div><p id="stockAlert" class="note"></p><div class="table-wrap"><table><thead><tr><th>SKU</th><th>Imagem</th><th>Código de barras</th><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Margem</th><th>Estoque</th><th>Situação</th><th>Ação</th></tr></thead><tbody id="productRows"><tr><td colspan="6">Carregando…</td></tr></tbody></table></div></section>
 <section id="view-recentSales" class="app-view" hidden><h2>Últimas vendas</h2><div class="table-wrap"><table><thead><tr><th>Nº venda</th><th>Data</th><th>Status</th><th>Total</th><th>Ação</th></tr></thead><tbody id="recentSales"><tr><td colspan="4">Carregando…</td></tr></tbody></table></div></section>
 
 
@@ -1231,6 +1250,50 @@ document.addEventListener('click',event=>{
    }
  },true);
  syncOptions();
+})();
+</script>
+
+<script>
+(function(){
+let xmlItems=[];
+const $=id=>document.getElementById(id);
+const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function suggested(it){const m=Number($('xmlMargin').value||0);return it.price>0?it.price:Math.round(it.cost*(1+m/100)*100)/100}
+function renderXml(){
+ $('xmlImportRows').innerHTML=xmlItems.map((it,i)=>'<tr><td><input type="checkbox" data-xml-check="'+i+'" checked style="width:auto"></td><td>'+esc(it.code||'—')+'</td><td>'+esc(it.name)+'</td><td>'+esc(it.barcode||'—')+'</td><td>'+Number(it.quantity||0).toLocaleString('pt-BR')+'</td><td>'+money(it.cost)+'</td><td>'+(it.duplicate?money(it.existing_price)+' <small class="muted">(atual, mantido)</small>':'<input type="number" min="0" step="0.01" data-xml-price="'+i+'" value="'+suggested(it).toFixed(2)+'" style="width:120px">')+'</td><td>'+(it.duplicate?'<strong>Já cadastrado</strong><br><small class="muted">estoque atual '+Number(it.existing_stock||0).toLocaleString('pt-BR')+'</small>':'Novo')+'</td></tr>').join('');
+ const nfe=xmlItems.some(i=>i.is_nfe);
+ $('xmlImportHint').textContent=nfe?'Nota fiscal detectada: o valor da nota é o CUSTO de compra. O preço de venda foi sugerido pela margem — confira e ajuste antes de confirmar.':'Confira os preços de venda antes de confirmar.';
+}
+$('xmlImportButton').addEventListener('click',()=>$('xmlImportFile').click());
+$('xmlImportFile').addEventListener('change',async e=>{
+ const f=e.target.files[0]; e.target.value=''; if(!f)return;
+ $('xmlImportMessage').textContent='Lendo o arquivo…'; $('xmlImportPanel').hidden=false;
+ try{
+  const res=await fetch('/api/products/import-xml/preview',{method:'POST',headers:{'Content-Type':'application/xml'},body:await f.text()});
+  const txt=await res.text(); if(!res.ok)throw new Error(txt||'Não foi possível ler esse XML.');
+  xmlItems=JSON.parse(txt).items||[]; renderXml();
+  $('xmlImportMessage').textContent=xmlItems.length+' produto(s) encontrados no arquivo. Desmarque o que não quer importar.';
+ }catch(err){$('xmlImportMessage').textContent=err.message}
+});
+$('xmlMargin').addEventListener('input',()=>{xmlItems.forEach((it,i)=>{const inp=document.querySelector('[data-xml-price="'+i+'"]');if(inp&&!it.duplicate)inp.value=(Math.round(it.cost*(1+Number($('xmlMargin').value||0)/100)*100)/100).toFixed(2)})});
+$('xmlImportCancel').addEventListener('click',()=>{$('xmlImportPanel').hidden=true;xmlItems=[]});
+$('xmlImportConfirm').addEventListener('click',async()=>{
+ const items=[];
+ xmlItems.forEach((it,i)=>{const chk=document.querySelector('[data-xml-check="'+i+'"]');if(!chk||!chk.checked)return;
+  const inp=document.querySelector('[data-xml-price="'+i+'"]');
+  items.push(Object.assign({},it,{price:inp?Number(inp.value||0):it.price}))});
+ if(!items.length){$('xmlImportMessage').textContent='Selecione pelo menos um produto.';return}
+ if(items.some(i=>!i.duplicate&&!(i.price>0))){$('xmlImportMessage').textContent='Tem produto novo sem preço de venda. Preencha o preço ou desmarque o item.';return}
+ $('xmlImportConfirm').disabled=true;
+ try{
+  const res=await fetch('/api/products/import-xml/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,update_duplicates:$('xmlUpdateDuplicates').checked})});
+  const txt=await res.text(); if(!res.ok)throw new Error(txt||'A importação falhou. Nenhum produto foi gravado.');
+  const r=JSON.parse(txt);
+  $('xmlImportMessage').textContent='Importação concluída: '+r.imported+' cadastrado(s), '+r.updated+' com estoque atualizado, '+r.skipped+' ignorado(s).';
+  if(typeof refreshAll==='function')refreshAll();else if(typeof loadCatalogs==='function')loadCatalogs();
+ }catch(err){$('xmlImportMessage').textContent=err.message}
+ $('xmlImportConfirm').disabled=false;
+});
 })();
 </script>
 </body></html>

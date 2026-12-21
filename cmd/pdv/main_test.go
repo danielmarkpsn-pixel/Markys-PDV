@@ -294,7 +294,7 @@ func TestParseXMLCatalogNFeProduct(t *testing.T) {
  raw:=[]byte(`<nfeProc><NFe><infNFe><det><prod><cProd>100</cProd><xProd>Refrigerante</xProd><qCom>2</qCom><vProd>15.00</vProd><uCom>UN</uCom><cEAN>7891234567890</cEAN></prod></det></infNFe></NFe></nfeProc>`)
  items,err:=parseXMLCatalog(raw)
  if err!=nil { t.Fatal(err) }
- if len(items)!=1 || items[0].Name!="Refrigerante" || items[0].Price!=7.5 || items[0].Code!="100" { t.Fatalf("unexpected NFe parse: %#v",items) }
+ if len(items)!=1 || items[0].Name!="Refrigerante" || items[0].Cost!=7.5 || items[0].Price!=0 || items[0].Code!="100" { t.Fatalf("unexpected NFe parse: %#v",items) }
 }
 
 

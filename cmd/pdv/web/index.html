@@ -3034,6 +3034,8 @@ function loadBackupStatus(){
   supportModal.className='r3-modal';supportModal.id='r3SupportModal';supportModal.hidden=true;
   supportModal.innerHTML='<form class="r3-modal-box" id="r3SupportForm" role="dialog" aria-modal="true">'+
     '<h3>Acesso de suporte</h3><p class="r3-sub">Área do suporte MarKys PDV. Informe o código de suporte.</p>'+
+    '<p class="r3-sub">Código desta máquina: <strong id="r3MachineCode">carregando…</strong> '+
+    '<button type="button" class="r3-btn r3-ghost" id="r3CopyMachine" style="padding:4px 10px">Copiar</button></p>'+
     '<label class="r3-field">Código de suporte<input id="r3SupportCode" autocomplete="off" required></label>'+
     '<label class="r3-field">Nome<input id="r3SupportName" autocomplete="name" required></label>'+
     '<label class="r3-field">Senha<input id="r3SupportPassword" type="password" autocomplete="current-password" required></label>'+
@@ -3044,6 +3046,16 @@ function loadBackupStatus(){
   supportLink.addEventListener('click',function(){
     supportModal.hidden=false;
     var code=$('#r3SupportCode');if(code)code.focus();
+    fetch('/api/license/status').then(function(r){return r.json()}).then(function(d){
+      var el=$('#r3MachineCode');if(el)el.textContent=d.machine_code||'—';
+    }).catch(function(){var el=$('#r3MachineCode');if(el)el.textContent='—'});
+  });
+  document.addEventListener('click',function(e){
+    if(e.target&&e.target.id==='r3CopyMachine'){
+      var el=$('#r3MachineCode');var txt=el?el.textContent:'';
+      if(txt&&navigator.clipboard)navigator.clipboard.writeText(txt);
+      e.target.textContent='Copiado!';setTimeout(function(){e.target.textContent='Copiar'},1600);
+    }
   });
   function closeSupport(){supportModal.hidden=true;$('#r3SupportMsg').textContent=''}
   $('#r3SupportCancel').addEventListener('click',closeSupport);

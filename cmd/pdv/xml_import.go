@@ -36,8 +36,133 @@ type xmlCatalogItem struct {
 
 type xmlCatalogNode struct {
 	XMLName  xml.Name
+	Attrs    []xml.Attr       `xml:",any,attr"`
 	Text     string           `xml:",chardata"`
 	Children []xmlCatalogNode `xml:",any"`
+}
+
+func (n xmlCatalogNode) attr(local string) string {
+	for _, a := range n.Attrs {
+		if a.Name.Local == local {
+			return a.Value
+		}
+	}
+	return ""
+}
+
+// stripAccents: "Código"/"Preço" -> "codigo"/"preco" pra mapear cabeçalho.
+func stripAccents(s string) string {
+	repl := map[rune]rune{'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a', 'é': 'e', 'ê': 'e', 'í': 'i', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ú': 'u', 'ç': 'c'}
+	return strings.Map(func(r rune) rune {
+		if v, ok := repl[unicode.ToLower(r)]; ok {
+			return v
+		}
+		return unicode.ToLower(r)
+	}, s)
+}
+
+// parseSpreadsheetML: XML de planilha do Excel (Workbook/Worksheet/Table/
+// Row/Cell/Data), formato do arquivo real do dan. A primeira linha é o
+// cabeçalho e mapeia as colunas; preço aqui é VENDA e quantidade é o
+// estoque inicial. Retorna nil se não for planilha.
+func parseSpreadsheetML(root xmlCatalogNode) []xmlCatalogItem {
+	var rows [][]string
+	var walk func(xmlCatalogNode)
+	walk = func(n xmlCatalogNode) {
+		if n.XMLName.Local == "Row" {
+			var cells []string
+			for _, c := range n.Children {
+				if c.XMLName.Local != "Cell" {
+					continue
+				}
+				// ss:Index pula colunas vazias (célula esparsa)
+				if idx, err := strconv.Atoi(c.attr("Index")); err == nil && idx > 0 {
+					for len(cells) < idx-1 {
+						cells = append(cells, "")
+					}
+				}
+				val := ""
+				for _, d := range c.Children {
+					if d.XMLName.Local == "Data" {
+						val = strings.TrimSpace(d.Text)
+					}
+				}
+				cells = append(cells, val)
+			}
+			if len(cells) > 0 {
+				rows = append(rows, cells)
+			}
+			return
+		}
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	walk(root)
+	if len(rows) < 2 {
+		return nil
+	}
+	col := map[string]int{}
+	for i, h := range rows[0] {
+		h = stripAccents(h)
+		switch {
+		case strings.Contains(h, "barra") || strings.Contains(h, "ean") || strings.Contains(h, "gtin"):
+			col["barcode"] = i
+		case strings.Contains(h, "sku") || strings.Contains(h, "codigo"):
+			col["code"] = i
+		case strings.Contains(h, "nome") || strings.Contains(h, "produto") || strings.Contains(h, "descricao"):
+			col["name"] = i
+		case strings.Contains(h, "categoria") || strings.Contains(h, "grupo"):
+			col["category"] = i
+		case strings.Contains(h, "unidade"):
+			col["unit"] = i
+		case strings.Contains(h, "custo"):
+			col["cost"] = i
+		case strings.Contains(h, "preco") || strings.Contains(h, "valor"):
+			col["price"] = i
+		case strings.Contains(h, "quantidade") || strings.Contains(h, "estoque"):
+			col["quantity"] = i
+		}
+	}
+	nameIdx, hasName := col["name"]
+	priceIdx, hasPrice := col["price"]
+	if !hasName || !hasPrice {
+		return nil
+	}
+	get := func(row []string, key string) string {
+		if i, ok := col[key]; ok && i < len(row) {
+			return strings.TrimSpace(row[i])
+		}
+		return ""
+	}
+	var out []xmlCatalogItem
+	for _, row := range rows[1:] {
+		if nameIdx >= len(row) || priceIdx >= len(row) {
+			continue
+		}
+		name := strings.TrimSpace(row[nameIdx])
+		price, ok := xmlNumber(row[priceIdx])
+		if name == "" || !ok {
+			continue
+		}
+		code := get(row, "code")
+		if strings.HasSuffix(code, ".0") { // SKU numérico do Excel: 1.0 -> 1
+			code = strings.TrimSuffix(code, ".0")
+		}
+		cost, _ := xmlNumber(get(row, "cost"))
+		qty, _ := xmlNumber(get(row, "quantity"))
+		unit := get(row, "unit")
+		if unit == "" {
+			unit = "UN"
+		}
+		out = append(out, xmlCatalogItem{
+			Code: code, Name: name, Unit: unit,
+			Price: math.Round(price*100) / 100, Cost: math.Round(cost*100) / 100,
+			Barcode: get(row, "barcode"), Category: get(row, "category"),
+			Quantity: qty, IsNFe: false,
+		})
+	}
+	return out
 }
 
 func normalizeXMLKey(s string) string {
@@ -94,6 +219,13 @@ func parseXMLCatalog(raw []byte) ([]xmlCatalogItem, error) {
 	dec.Strict = true
 	if err := dec.Decode(&root); err != nil {
 		return nil, fmt.Errorf("XML inválido: %w", err)
+	}
+	// Planilha do Excel (SpreadsheetML) primeiro: cabeçalho mapeia colunas.
+	if sheet := parseSpreadsheetML(root); len(sheet) > 0 {
+		if len(sheet) > 5000 {
+			return nil, errors.New("A planilha contém mais de 5.000 produtos por arquivo.")
+		}
+		return sheet, nil
 	}
 	var out []xmlCatalogItem
 	seen := map[string]bool{}

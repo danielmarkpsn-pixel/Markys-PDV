@@ -86,6 +86,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist\release | Out-Null
+          foreach ($f in @("deploy/windows/BrazilianPortuguese.isl","deploy/windows/wizard-grande.bmp","deploy/windows/wizard-grande@2x.bmp","deploy/windows/wizard-pequeno.bmp","deploy/windows/wizard-pequeno@2x.bmp")) {
+            if (-not (Test-Path $f)) { throw "Arquivo do instalador não encontrado: $f" }
+          }
           Push-Location deploy\windows
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "MARKYS-PDV-Setup.iss"
           $compileExit = $LASTEXITCODE

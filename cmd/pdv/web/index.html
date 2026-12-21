@@ -3291,3 +3291,68 @@ body.r4-license-banner-on #appShell:not(.pos-only) #mainContent{padding-bottom:1
  .app-view:not(#view-sale) table button{width:84px!important;min-width:84px!important}
 }
 </style>
+
+<style>
+/* Cadastros enxutos (dan, 2026-12-21): grade densa tipo sistema clássico,
+   identidade MarKys — azul-marinho/dourado/marfim, campos BEM arredondados.
+   Fora da frente de caixa clássica (#view-sale) e do pagamento numerado. */
+.app-view:not(#view-sale) .page-heading{margin-bottom:10px}
+.app-view:not(#view-sale) .page-heading h2{margin:0 0 2px}
+.app-view:not(#view-sale) .product-editor{padding:14px 16px;border-radius:22px}
+.app-view:not(#view-sale) .product-editor-head{padding-bottom:8px;margin-bottom:10px}
+.app-view:not(#view-sale) .product-editor-head h3{font-size:16px;margin:2px 0 0}
+.app-view:not(#view-sale) .panel-heading{margin-bottom:8px}
+.app-view:not(#view-sale) .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;align-items:end}
+.app-view:not(#view-sale) .field-label,.app-view:not(#view-sale) .mini-create label{display:grid;gap:3px;font-size:10.5px;font-weight:800;letter-spacing:.4px;color:#486583;text-transform:uppercase;margin:0}
+.app-view:not(#view-sale) input,.app-view:not(#view-sale) select,.app-view:not(#view-sale) textarea{
+ min-height:38px!important;height:38px;padding:7px 12px!important;font-size:13.5px!important;
+ border-radius:14px!important;border:1.5px solid #d9cba6!important;background:#fffdf8!important;color:#14243a!important;
+ width:100%;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:600}
+.app-view:not(#view-sale) textarea{height:auto;min-height:56px!important}
+.app-view:not(#view-sale) input:focus,.app-view:not(#view-sale) select:focus,.app-view:not(#view-sale) textarea:focus{outline:2px solid #b9975b;border-color:#b9975b!important}
+/* largura proporcional ao conteúdo */
+.app-view:not(#view-sale) .wide-field{grid-column:span 2}
+.app-view:not(#view-sale) label:has(>input[name="address"]),.app-view:not(#view-sale) label:has(>input[name="notes"]),
+.app-view:not(#view-sale) label:has(>textarea){grid-column:span 2}
+.app-view:not(#view-sale) .category-create-row{grid-column:span 1;margin:0;align-self:end}
+.app-view:not(#view-sale) .margin-card{align-self:end;padding:9px 12px;border-radius:14px;font-size:12.5px;min-height:38px;display:flex;align-items:center}
+.app-view:not(#view-sale) .stock-hint{grid-column:span 3;padding:8px 12px;border-radius:14px}
+.app-view:not(#view-sale) .stock-hint>span{font-size:18px}
+.app-view:not(#view-sale) .product-form-section{padding:10px 12px;margin-bottom:8px;border-radius:18px}
+.app-view:not(#view-sale) .section-heading{margin-bottom:8px;gap:8px}
+.app-view:not(#view-sale) .section-number{width:26px;height:26px;flex-basis:26px;border-radius:9px;font-size:10px}
+.app-view:not(#view-sale) .section-heading h4{font-size:13px;margin:0}
+.app-view:not(#view-sale) .section-heading p{display:none}
+.app-view:not(#view-sale) .product-tabs{padding:8px 0 0}
+.app-view:not(#view-sale) .product-form-actions{padding-top:10px}
+.app-view:not(#view-sale) .mini-create{padding:10px 12px;border-radius:16px;gap:8px}
+#view-suppliers>.catalog-card{max-width:none}
+#view-clients .product-editor{gap:10px}
+#clientForm{gap:10px!important}
+#view-quotes{gap:10px}
+#view-quotes .quote-editor{padding:14px 16px;border-radius:22px}
+#view-quotes .quote-section{padding:10px 0}
+#view-quotes .quote-section-head{margin-bottom:8px}
+#view-quotes .quote-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
+#view-quotes .quote-fields .field-label input,#view-quotes .quote-fields .field-label select,#view-quotes .quote-fields .field-label textarea{margin-top:3px}
+#view-quotes .quote-add-row{gap:8px;margin-bottom:8px}
+#view-quotes td input{min-height:34px!important;height:34px;padding:5px 9px!important;border-radius:11px!important}
+.r3-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px 10px!important}
+.r3-field{gap:3px!important;font-size:10.5px!important}
+.r3-field input,.r3-field select{min-height:38px!important;height:38px;padding:7px 12px!important;font-size:13.5px!important;border-radius:14px!important}
+.new-sale-customer-grid{gap:8px 10px!important}
+.new-sale-customer-grid label{gap:3px!important;font-size:10.5px!important}
+.new-sale-customer-grid input{padding:7px 12px!important;min-height:38px;border-radius:14px!important}
+@media(max-width:1100px){.app-view:not(#view-sale) .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){
+ .app-view:not(#view-sale) .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #view-quotes .quote-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-view:not(#view-sale) .stock-hint{grid-column:span 2}
+}
+@media(max-width:520px){
+ .app-view:not(#view-sale) .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 8px}
+ .app-view:not(#view-sale) .wide-field,.app-view:not(#view-sale) label:has(>input[name="address"]){grid-column:span 2}
+ #view-quotes .quote-fields{grid-template-columns:1fr 1fr}
+ .r3-grid{grid-template-columns:1fr!important}
+}
+</style>

@@ -77,6 +77,7 @@ jobs:
       - name: Assemble private installer payload
         shell: pwsh
         run: |
+          Copy-Item dist/MARKYS-PDV.ico dist/installer/MarKys-PDV.ico
           Copy-Item deploy/windows/INICIAR-MARKYS-PDV.bat dist/installer/
           Copy-Item deploy/windows/INICIAR-MARKYS-PDV.vbs dist/installer/
           Copy-Item deploy/windows/INSTALAR-WEBVIEW2.ps1 dist/installer/

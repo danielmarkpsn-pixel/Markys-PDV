@@ -72,3 +72,36 @@ func TestXMLImportApplyNovoEDuplicado(t *testing.T) {
 		t.Fatalf("duplicado errado: estoque %v venda %d custo %d (venda devia manter 1099)", stock, price, cost)
 	}
 }
+
+// Planilha do Excel (SpreadsheetML) — formato do arquivo real do dan:
+// cabeçalho mapeia colunas, preço é VENDA, quantidade é estoque inicial.
+func TestParseSpreadsheetMLExcel(t *testing.T) {
+	raw := []byte(`<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+<Worksheet ss:Name="Produtos"><Table>
+<Row><Cell><Data ss:Type="String">Código interno / SKU</Data></Cell><Cell><Data ss:Type="String">Nome do produto</Data></Cell><Cell><Data ss:Type="String">Categoria</Data></Cell><Cell><Data ss:Type="String">Unidade de venda</Data></Cell><Cell><Data ss:Type="String">Preço de venda (R$)</Data></Cell><Cell><Data ss:Type="String">Quantidade inicial</Data></Cell></Row>
+<Row><Cell><Data ss:Type="Number">1</Data></Cell><Cell><Data ss:Type="String">Arroz Branco Tipo 1 (5kg)</Data></Cell><Cell><Data ss:Type="String">Mercearia</Data></Cell><Cell><Data ss:Type="String">PCT</Data></Cell><Cell><Data ss:Type="Number">26.9</Data></Cell><Cell><Data ss:Type="Number">50</Data></Cell></Row>
+<Row><Cell><Data ss:Type="Number">2</Data></Cell><Cell><Data ss:Type="String">Feijão Carioca (1kg)</Data></Cell><Cell><Data ss:Type="String">Mercearia</Data></Cell><Cell><Data ss:Type="String">PCT</Data></Cell><Cell><Data ss:Type="Number">7.5</Data></Cell><Cell><Data ss:Type="Number">60</Data></Cell></Row>
+</Table></Worksheet></Workbook>`)
+	items, err := parseXMLCatalog(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("esperava 2 itens, veio %d", len(items))
+	}
+	arroz := items[0]
+	if arroz.Code != "1" || arroz.Name != "Arroz Branco Tipo 1 (5kg)" || arroz.Category != "Mercearia" || arroz.Unit != "PCT" || arroz.Price != 26.90 || arroz.Quantity != 50 || arroz.IsNFe {
+		t.Fatalf("arroz errado: %+v", arroz)
+	}
+}
+
+// Erro inesperado numa rota vira 500 e NÃO derruba o servidor.
+func TestHeadersRecoverNaoFechaSistema(t *testing.T) {
+	h := headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("boom") }))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", nil))
+	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "continua aberto") {
+		t.Fatalf("esperava 500 tratado, veio %d: %s", rec.Code, rec.Body.String())
+	}
+}

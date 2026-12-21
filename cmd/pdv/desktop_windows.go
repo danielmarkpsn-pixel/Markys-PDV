@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -23,6 +24,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type desktopConfig struct {
@@ -41,25 +43,85 @@ type desktopHandler struct {
 }
 
 func runDesktop() error {
+	if dir, err := os.UserConfigDir(); err == nil {
+		setupDiagLog(filepath.Join(dir, "MARKYS"), "janela")
+	}
 	handler, err := newDesktopHandler()
 	if err != nil {
 		return err
 	}
+	bridge := &DesktopBridge{}
 	err = wails.Run(&options.App{
-		Title:             "MARKYS PDV",
-		Width:             1440,
-		Height:            920,
-		MinWidth:          1050,
-		MinHeight:         700,
-		WindowStartState:  options.Maximised,
-		BackgroundColour:  &options.RGBA{R: 12, G: 20, B: 36, A: 255},
-		AssetServer:       &assetserver.Options{Handler: handler},
-		OnShutdown:        func(context.Context) { handler.close() },
+		Bind: []interface{}{bridge},
+		OnStartup: func(ctx context.Context) {
+			bridge.ctx = ctx
+			log.Printf("janela: OnStartup")
+		},
+		OnDomReady: func(context.Context) { log.Printf("janela: OnDomReady") },
+		OnBeforeClose: func(context.Context) bool {
+			log.Printf("janela: OnBeforeClose (fechamento solicitado)")
+			return false
+		},
+		Title:            "MARKYS PDV",
+		Width:            1440,
+		Height:           920,
+		MinWidth:         1050,
+		MinHeight:        700,
+		WindowStartState: options.Maximised,
+		BackgroundColour: &options.RGBA{R: 12, G: 20, B: 36, A: 255},
+		AssetServer:      &assetserver.Options{Handler: handler},
+		OnShutdown:       func(context.Context) { log.Printf("janela encerrada normalmente"); handler.close() },
 	})
 	if err != nil {
 		handler.close()
 	}
 	return err
+}
+
+// DesktopBridge expõe à tela o diálogo de arquivo NATIVO do Windows.
+// Relato do dan: ao escolher o XML pelo <input type=file> do WebView2, a
+// janela sumia (processo continuava vivo no Gerenciador de Tarefas) —
+// renderer/diálogo do WebView2 morrendo. Com o diálogo nativo do Wails,
+// quem lê o arquivo é o Go e a janela não depende do input HTML.
+type DesktopBridge struct{ ctx context.Context }
+
+type xmlFileResult struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// OpenXMLFile abre o seletor nativo e devolve nome+conteúdo do XML.
+// Cancelar devolve Name vazio, sem erro.
+func (b *DesktopBridge) OpenXMLFile() (xmlFileResult, error) {
+	log.Printf("janela: abrindo diálogo nativo de arquivo (XML)")
+	path, err := wailsruntime.OpenFileDialog(b.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Escolher arquivo XML de produtos",
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: "Arquivo XML (*.xml)", Pattern: "*.xml"},
+		},
+	})
+	if err != nil {
+		log.Printf("janela: diálogo de arquivo falhou: %v", err)
+		return xmlFileResult{}, err
+	}
+	if path == "" {
+		log.Printf("janela: diálogo de arquivo cancelado")
+		return xmlFileResult{}, nil
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return xmlFileResult{}, err
+	}
+	if st.Size() > 20<<20 {
+		return xmlFileResult{}, fmt.Errorf("arquivo muito grande (%d MB); o limite é 20 MB", st.Size()>>20)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		log.Printf("janela: leitura do XML falhou: %v", err)
+		return xmlFileResult{}, err
+	}
+	log.Printf("janela: XML escolhido e lido: %s (%d bytes)", filepath.Base(path), len(raw))
+	return xmlFileResult{Name: filepath.Base(path), Content: string(raw)}, nil
 }
 
 func newDesktopHandler() (*desktopHandler, error) {
@@ -117,6 +179,7 @@ func (h *desktopHandler) activate(cfg desktopConfig) error {
 	h.target = target
 	h.proxy = httputil.NewSingleHostReverseProxy(target)
 	h.proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		log.Printf("proxy: servidor indisponível em %s %s: %v", r.Method, r.URL.Path, err)
 		http.Error(w, "Servidor MARKYS indisponível. Confira a conexão com a rede local.", http.StatusBadGateway)
 	}
 	h.config = cfg
@@ -187,7 +250,10 @@ func checkBackend(base string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("o servidor respondeu com status %d", resp.StatusCode)
 	}
-	var health struct { Status string `json:"status"`; Product string `json:"product"` }
+	var health struct {
+		Status  string `json:"status"`
+		Product string `json:"product"`
+	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&health); err != nil {
 		return fmt.Errorf("resposta de saúde inválida: %w", err)
 	}
@@ -279,6 +345,7 @@ func (h *desktopHandler) saveConfig(w http.ResponseWriter, r *http.Request) {
 	h.target = u
 	h.proxy = httputil.NewSingleHostReverseProxy(u)
 	h.proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		log.Printf("proxy: servidor indisponível em %s %s: %v", r.Method, r.URL.Path, err)
 		http.Error(w, "Servidor MARKYS indisponível. Confira a conexão com a rede local.", http.StatusBadGateway)
 	}
 	h.config, h.configured = cfg, true

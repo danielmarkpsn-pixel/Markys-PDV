@@ -105,3 +105,63 @@ func TestHeadersRecoverNaoFechaSistema(t *testing.T) {
 		t.Fatalf("esperava 500 tratado, veio %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// Código igual com nome diferente = conflito (nunca duplicado): prévia
+// sugere código novo e apply sem resolver pula sem somar estoque errado;
+// com código sugerido importa como novo; mesmo arquivo de novo = duplicado.
+func TestXMLImportConflitoCodigoNomeDiferente(t *testing.T) {
+	app := newRodada3TestApp(t)
+	if _, err := app.db.Exec("INSERT INTO products(code,name,unit,price_cents,cost_cents,barcode,stock,active) VALUES('1','Arroz Branco Tipo 1 (5kg)','PCT',2690,0,'',50,1)"); err != nil {
+		t.Fatal(err)
+	}
+	// Prévia: eletrônica SKU 1 com nome diferente
+	rec := httptest.NewRecorder()
+	app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(planilhaEletronica)))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"conflict":true`) || !strings.Contains(rec.Body.String(), `"suggested_code":"1-2"`) || strings.Contains(rec.Body.String(), `"duplicate":true`) {
+		t.Fatalf("prévia conflito errada %d: %s", rec.Code, rec.Body.String())
+	}
+	token := mobileSession(t, app, "gerente-conflito", "manager", false)
+	apply := func(body string) string {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/api/products/import-xml/apply", app.xmlImportApply)
+		req := httptest.NewRequest("POST", "/api/products/import-xml/apply", strings.NewReader(body))
+		req.AddCookie(&http.Cookie{Name: "markys_session", Value: token})
+		r := httptest.NewRecorder()
+		app.authMiddleware(mux).ServeHTTP(r, req)
+		if r.Code != 200 {
+			t.Fatalf("apply %d: %s", r.Code, r.Body.String())
+		}
+		return r.Body.String()
+	}
+	// Sem resolver (código 1, nome diferente): pula, estoque do arroz intacto
+	out := apply(`{"update_duplicates":true,"items":[{"code":"1","name":"Resistor 10k","unit":"PCT","price":12.90,"quantity":40}]}`)
+	if !strings.Contains(out, `"skipped":1`) {
+		t.Fatalf("conflito sem resolver devia pular: %s", out)
+	}
+	var stock float64
+	_ = app.db.QueryRow("SELECT stock FROM products WHERE code='1'").Scan(&stock)
+	if stock != 50 {
+		t.Fatalf("estoque errado somado: %v", stock)
+	}
+	// Com código sugerido: importa como novo
+	out = apply(`{"update_duplicates":true,"items":[{"code":"1-2","name":"Resistor 10k","unit":"PCT","price":12.90,"quantity":40}]}`)
+	if !strings.Contains(out, `"imported":1`) {
+		t.Fatalf("com código novo devia importar: %s", out)
+	}
+	// Reimportar mesmo item: duplicado soma
+	out = apply(`{"update_duplicates":true,"items":[{"code":"1-2","name":"Resistor 10k","unit":"PCT","price":12.90,"quantity":10}]}`)
+	if !strings.Contains(out, `"updated":1`) {
+		t.Fatalf("reimport devia somar: %s", out)
+	}
+	_ = app.db.QueryRow("SELECT stock FROM products WHERE code='1-2'").Scan(&stock)
+	if stock != 50 {
+		t.Fatalf("estoque duplicado errado: %v", stock)
+	}
+}
+
+const planilhaEletronica = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+<Worksheet ss:Name="Produtos"><Table>
+<Row><Cell><Data ss:Type="String">Código interno / SKU</Data></Cell><Cell><Data ss:Type="String">Nome do produto</Data></Cell><Cell><Data ss:Type="String">Categoria</Data></Cell><Cell><Data ss:Type="String">Unidade de venda</Data></Cell><Cell><Data ss:Type="String">Preço de venda (R$)</Data></Cell><Cell><Data ss:Type="String">Quantidade inicial</Data></Cell></Row>
+<Row><Cell><Data ss:Type="Number">1</Data></Cell><Cell><Data ss:Type="String">Resistor 10k</Data></Cell><Cell><Data ss:Type="String">Componentes</Data></Cell><Cell><Data ss:Type="String">PCT</Data></Cell><Cell><Data ss:Type="Number">12.9</Data></Cell><Cell><Data ss:Type="Number">40</Data></Cell></Row>
+</Table></Worksheet></Workbook>`

@@ -10,7 +10,12 @@ import (
 )
 
 func TestClientLogGravaNoDiagnostico(t *testing.T) {
-	dir := t.TempDir()
+	// Sem t.TempDir: o log fica aberto (sync.Once) e o Windows não apaga
+	// arquivo em uso no cleanup.
+	dir, err := os.MkdirTemp("", "markys-diag-test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	setupDiagLog(dir, "teste")
 	req := httptest.NewRequest(http.MethodPost, "/api/client-log",
 		strings.NewReader("importar-xml: arquivo escolhido: produtos.xml (11253 bytes)"))

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -78,6 +79,7 @@ func main() {
 
 func runServer() {
 	dbPath := env("PDV_DB", defaultDatabasePath())
+	setupDiagLog(filepath.Dir(dbPath), "servidor")
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0750); err != nil {
 		log.Fatal(err)
 	}
@@ -124,6 +126,7 @@ func runServer() {
 	a := &App{db: db, dbPath: dbPath, masterDB: db}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", a.health)
+	mux.HandleFunc("/api/client-log", clientLog)
 	mux.HandleFunc("/api/network", networkInfo)
 	mux.HandleFunc("/api/network/qr", networkQR)
 	mux.HandleFunc("/api/auth/companies", a.authCompanies)
@@ -1069,7 +1072,7 @@ func headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("ERRO recuperado em %s %s: %v", r.Method, r.URL.Path, rec)
+				log.Printf("ERRO recuperado em %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
 				http.Error(w, "Algo deu errado nessa operação, mas o sistema continua aberto. Tente de novo; se repetir, avise o suporte.", http.StatusInternalServerError)
 			}
 		}()

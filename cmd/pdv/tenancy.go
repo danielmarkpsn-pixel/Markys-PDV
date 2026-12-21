@@ -188,6 +188,12 @@ func isMasterRoute(path string) bool {
 
 func (a *App) rootHandler(master http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Log de diagnóstico da tela: sempre aceito, mesmo bloqueado/vencido,
+		// pra registrar o último passo antes de qualquer fechamento.
+		if r.URL.Path == "/api/client-log" {
+			clientLog(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health" && r.URL.Path != "/api/auth/status" && r.URL.Path != "/api/auth/login" && r.URL.Path != "/api/auth/logout" && r.URL.Path != "/api/auth/setup" && r.URL.Path != "/api/auth/support-master" && r.URL.Path != "/api/admin/machine/release" && r.URL.Path != "/api/license/status" && r.URL.Path != "/api/license/activate" && a.machineBlocked() {
 			http.Error(w, "Esta instalação está registrada em outra máquina. Contate o suporte MARKYS para liberar o uso neste computador.", http.StatusLocked)
 			return

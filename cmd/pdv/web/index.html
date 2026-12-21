@@ -1262,7 +1262,7 @@ function suggested(it){const m=Number($('xmlMargin').value||0);return it.price>0
 function renderXml(){
  $('xmlImportRows').innerHTML=xmlItems.map((it,i)=>'<tr><td><input type="checkbox" data-xml-check="'+i+'" checked style="width:auto"></td><td>'+esc(it.code||'—')+'</td><td>'+esc(it.name)+'</td><td>'+esc(it.barcode||'—')+'</td><td>'+Number(it.quantity||0).toLocaleString('pt-BR')+'</td><td>'+money(it.cost)+'</td><td>'+(it.duplicate?money(it.existing_price)+' <small class="muted">(atual, mantido)</small>':'<input type="number" min="0" step="0.01" data-xml-price="'+i+'" value="'+suggested(it).toFixed(2)+'" style="width:120px">')+'</td><td>'+(it.duplicate?'<strong>Já cadastrado</strong><br><small class="muted">estoque atual '+Number(it.existing_stock||0).toLocaleString('pt-BR')+'</small>':'Novo')+'</td></tr>').join('');
  const nfe=xmlItems.some(i=>i.is_nfe);
- $('xmlImportHint').textContent=nfe?'Nota fiscal detectada: o valor da nota é o CUSTO de compra. O preço de venda foi sugerido pela margem — confira e ajuste antes de confirmar.':'Confira os preços de venda antes de confirmar.';
+ $('xmlImportHint').textContent=nfe?'Nota fiscal detectada: o valor da nota é o CUSTO de compra. O preço de venda foi sugerido pela margem — confira e ajuste antes de confirmar.':'Planilha/catálogo detectado: o preço do arquivo já é o preço de VENDA e a quantidade vira o estoque. Confira antes de confirmar.';
 }
 $('xmlImportButton').addEventListener('click',()=>$('xmlImportFile').click());
 $('xmlImportFile').addEventListener('change',async e=>{
@@ -1286,10 +1286,15 @@ $('xmlImportConfirm').addEventListener('click',async()=>{
  if(items.some(i=>!i.duplicate&&!(i.price>0))){$('xmlImportMessage').textContent='Tem produto novo sem preço de venda. Preencha o preço ou desmarque o item.';return}
  $('xmlImportConfirm').disabled=true;
  try{
-  const res=await fetch('/api/products/import-xml/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,update_duplicates:$('xmlUpdateDuplicates').checked})});
-  const txt=await res.text(); if(!res.ok)throw new Error(txt||'A importação falhou. Nenhum produto foi gravado.');
-  const r=JSON.parse(txt);
-  $('xmlImportMessage').textContent='Importação concluída: '+r.imported+' cadastrado(s), '+r.updated+' com estoque atualizado, '+r.skipped+' ignorado(s).';
+  // Em lotes de 400: arquivo grande não trava a tela nem estoura o limite.
+  let imported=0,updated=0,skipped=0;
+  for(let s=0;s<items.length;s+=400){
+   $('xmlImportMessage').textContent='Importando '+(s+1)+' a '+Math.min(s+400,items.length)+' de '+items.length+'…';
+   const res=await fetch('/api/products/import-xml/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items.slice(s,s+400),update_duplicates:$('xmlUpdateDuplicates').checked})});
+   const txt=await res.text(); if(!res.ok)throw new Error(txt||'A importação falhou.');
+   const r=JSON.parse(txt); imported+=r.imported||0; updated+=r.updated||0; skipped+=r.skipped||0;
+  }
+  $('xmlImportMessage').textContent='Importação concluída: '+imported+' cadastrado(s), '+updated+' com estoque atualizado, '+skipped+' ignorado(s).';
   if(typeof refreshAll==='function')refreshAll();else if(typeof loadCatalogs==='function')loadCatalogs();
  }catch(err){$('xmlImportMessage').textContent=err.message}
  $('xmlImportConfirm').disabled=false;

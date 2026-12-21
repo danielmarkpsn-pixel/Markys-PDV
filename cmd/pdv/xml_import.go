@@ -30,6 +30,9 @@ type xmlCatalogItem struct {
 	Quantity      float64 `json:"quantity"`
 	IsNFe         bool    `json:"is_nfe"`
 	Duplicate     bool    `json:"duplicate"`
+	Conflict      bool    `json:"conflict,omitempty"`
+	ConflictName  string  `json:"conflict_name,omitempty"`
+	SuggestedCode string  `json:"suggested_code,omitempty"`
 	ExistingStock float64 `json:"existing_stock,omitempty"`
 	ExistingPrice float64 `json:"existing_price,omitempty"`
 }
@@ -285,6 +288,36 @@ func parseXMLCatalog(raw []byte) ([]xmlCatalogItem, error) {
 	return out, nil
 }
 
+// namesMatch: mesmo produto? Normaliza acento/caixa/pontuação; aceita
+// nome abreviado ("Coca 2L" x "COCA COLA 2L"), recusa nome diferente.
+func namesMatch(a, b string) bool {
+	tok := func(s string) map[string]bool {
+		m := map[string]bool{}
+		for _, t := range strings.FieldsFunc(stripAccents(s), func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		}) {
+			m[t] = true
+		}
+		return m
+	}
+	ta, tb := tok(a), tok(b)
+	if len(ta) == 0 || len(tb) == 0 {
+		return false
+	}
+	inter := 0
+	for t := range ta {
+		if tb[t] {
+			inter++
+		}
+	}
+	smaller := len(ta)
+	if len(tb) < smaller {
+		smaller = len(tb)
+	}
+	union := len(ta) + len(tb) - inter
+	return inter == smaller || float64(inter)/float64(union) >= 0.6
+}
+
 func (a *App) xmlImportPreview(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
@@ -302,21 +335,45 @@ func (a *App) xmlImportPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 422)
 		return
 	}
+	usedCodes := map[string]bool{}
 	for i := range items {
 		var stock float64
 		var priceCents int64
+		var existingName string
 		var qerr error
 		if items[i].Barcode != "" {
-			qerr = a.db.QueryRow("SELECT stock,price_cents FROM products WHERE barcode=? AND barcode<>''", items[i].Barcode).Scan(&stock, &priceCents)
-		} else if items[i].Code != "" {
-			qerr = a.db.QueryRow("SELECT stock,price_cents FROM products WHERE code=?", items[i].Code).Scan(&stock, &priceCents)
-		} else {
-			qerr = a.db.QueryRow("SELECT stock,price_cents FROM products WHERE name=? COLLATE NOCASE", items[i].Name).Scan(&stock, &priceCents)
+			qerr = a.db.QueryRow("SELECT name,stock,price_cents FROM products WHERE barcode=? AND barcode<>''", items[i].Barcode).Scan(&existingName, &stock, &priceCents)
+		}
+		if qerr != nil && items[i].Code != "" {
+			qerr = a.db.QueryRow("SELECT name,stock,price_cents FROM products WHERE code=?", items[i].Code).Scan(&existingName, &stock, &priceCents)
+		}
+		if qerr != nil && items[i].Barcode == "" && items[i].Code == "" {
+			qerr = a.db.QueryRow("SELECT name,stock,price_cents FROM products WHERE name=? COLLATE NOCASE", items[i].Name).Scan(&existingName, &stock, &priceCents)
 		}
 		if qerr == nil {
-			items[i].Duplicate = true
-			items[i].ExistingStock = stock
-			items[i].ExistingPrice = float64(priceCents) / 100
+			if namesMatch(existingName, items[i].Name) {
+				items[i].Duplicate = true
+				items[i].ExistingStock = stock
+				items[i].ExistingPrice = float64(priceCents) / 100
+			} else {
+				// Código/barras igual, nome diferente: conflito, nunca duplicado.
+				items[i].Conflict = true
+				items[i].ConflictName = existingName
+				base := items[i].Code
+				if base == "" {
+					base = "XML"
+				}
+				for n := 2; ; n++ {
+					cand := fmt.Sprintf("%s-%d", base, n)
+					var cnt int
+					_ = a.db.QueryRow("SELECT COUNT(*) FROM products WHERE code=?", cand).Scan(&cnt)
+					if cnt == 0 && !usedCodes[cand] {
+						items[i].SuggestedCode = cand
+						usedCodes[cand] = true
+						break
+					}
+				}
+			}
 		}
 	}
 	jsonOut(w, 200, map[string]any{"source": "XML", "count": len(items), "items": items})
@@ -362,12 +419,20 @@ func (a *App) xmlImportApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var existingID int64
+		var existingName string
 		if p.Barcode != "" {
-			err = tx.QueryRow("SELECT id FROM products WHERE barcode=? AND barcode<>''", p.Barcode).Scan(&existingID)
-		} else if p.Code != "" {
-			err = tx.QueryRow("SELECT id FROM products WHERE code=?", p.Code).Scan(&existingID)
-		} else {
-			err = tx.QueryRow("SELECT id FROM products WHERE name=? COLLATE NOCASE", p.Name).Scan(&existingID)
+			err = tx.QueryRow("SELECT id,name FROM products WHERE barcode=? AND barcode<>''", p.Barcode).Scan(&existingID, &existingName)
+		}
+		if existingID == 0 && p.Code != "" {
+			err = tx.QueryRow("SELECT id,name FROM products WHERE code=?", p.Code).Scan(&existingID, &existingName)
+		}
+		if existingID == 0 && p.Barcode == "" && p.Code == "" {
+			err = tx.QueryRow("SELECT id,name FROM products WHERE name=? COLLATE NOCASE", p.Name).Scan(&existingID, &existingName)
+		}
+		if existingID > 0 && !namesMatch(existingName, p.Name) {
+			// Conflito não resolvido: nunca somar estoque em outro produto.
+			skipped++
+			continue
 		}
 		if err != nil && err.Error() != "sql: no rows in result set" {
 			http.Error(w, "Erro ao verificar produtos duplicados.", 500)

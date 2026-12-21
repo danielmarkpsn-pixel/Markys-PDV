@@ -17,7 +17,7 @@ ArchitecturesInstallIn64BitMode=x64
 OutputDir=..\..\dist\release
 OutputBaseFilename=MARKYS-PDV-Setup
 SetupIconFile=..\..\dist\MARKYS-PDV.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\MarKys-PDV.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -50,6 +50,7 @@ Name: "{app}\data"; Flags: uninsneveruninstall
 
 [Files]
 Source: "..\..\dist\installer\MARKYS-PDV.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\installer\MarKys-PDV.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\installer\MicrosoftEdgeWebView2Setup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\installer\INICIAR-MARKYS-PDV.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\installer\INICIAR-MARKYS-PDV.vbs"; DestDir: "{app}"; Flags: ignoreversion
@@ -58,8 +59,8 @@ Source: "..\..\dist\installer\CONFIGURAR-SERVIDOR-LAN.ps1"; DestDir: "{app}"; Fl
 Source: "..\..\dist\installer\REGISTRAR-INICIALIZACAO.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autodesktop}\MarKys PDV"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\INICIAR-MARKYS-PDV.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MARKYS-PDV.exe"
-Name: "{autoprograms}\MarKys PDV\MarKys PDV"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\INICIAR-MARKYS-PDV.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MARKYS-PDV.exe"
+Name: "{autodesktop}\MarKys PDV"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\INICIAR-MARKYS-PDV.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MarKys-PDV.ico"
+Name: "{autoprograms}\MarKys PDV\MarKys PDV"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\INICIAR-MARKYS-PDV.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MarKys-PDV.ico"
 Name: "{autoprograms}\MarKys PDV\Desinstalar MarKys PDV"; Filename: "{uninstallexe}"
 
 [Run]

@@ -58,6 +58,7 @@ type PaymentRequest struct {
 type SaleRequest struct {
 	Items      []SaleItemRequest `json:"items"`
 	CustomerID int64             `json:"customer_id"`
+	CreditDueDate string         `json:"credit_due_date"`
 	Payments   []PaymentRequest  `json:"payments"`
 	Discount   int64             `json:"discount_cents"`
 }
@@ -920,6 +921,26 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Não foi possível preparar o vínculo de cliente da venda", 500)
 		return
 	}
+	if err := ensureRodada3Tables(a.db); err != nil {
+		http.Error(w, "Não foi possível preparar o fiado", 500)
+		return
+	}
+	var fiadoTotal int64
+	for _, p := range req.Payments {
+		if p.Method == "fiado" {
+			fiadoTotal += p.Amount
+		}
+	}
+	if fiadoTotal > 0 && req.CreditDueDate != "" {
+		if _, err := time.Parse("2006-01-02", req.CreditDueDate); err != nil {
+			http.Error(w, "Data de vencimento inválida", 400)
+			return
+		}
+	}
+	if fiadoTotal > 0 && req.CustomerID <= 0 {
+		http.Error(w, "Fiado exige cliente selecionado ou cadastrado", 400)
+		return
+	}
 
 	tx, err := a.db.Begin()
 	if err != nil {
@@ -1028,7 +1049,14 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 	for _, p := range req.Payments {
 		_, err = tx.Exec(`INSERT INTO payments(sale_id,method,amount_cents) VALUES(?,?,?)`, saleID, p.Method, p.Amount)
 		if err != nil {
-			http.Error(w, "Could not save payment", 500)
+			http.Error(w, "Não foi possível gravar o pagamento", 500)
+			return
+		}
+	}
+	if fiadoTotal > 0 {
+		if _, err = tx.Exec(`INSERT INTO credit_accounts(customer_id,sale_id,amount_cents,note,due_date,created_by) VALUES(?,?,?,'Fiado da venda',NULLIF(?,''),?)`,
+			req.CustomerID, saleID, fiadoTotal, req.CreditDueDate, nullableUserID(userID)); err != nil {
+			http.Error(w, "Não foi possível registrar o fiado", 500)
 			return
 		}
 	}

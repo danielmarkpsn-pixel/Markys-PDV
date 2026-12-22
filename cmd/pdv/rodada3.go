@@ -31,6 +31,9 @@ import (
 // ---------------------------------------------------------------- schema ---
 
 func ensureRodada3Tables(db *sql.DB) error {
+	if err := migratePaymentsFiado(db); err != nil {
+		return err
+	}
 	_, err := db.Exec(`
 CREATE TABLE IF NOT EXISTS settings(
 	key TEXT PRIMARY KEY,
@@ -53,6 +56,7 @@ CREATE TABLE IF NOT EXISTS credit_accounts(
 	sale_id INTEGER REFERENCES sales(id),
 	amount_cents INTEGER NOT NULL CHECK(amount_cents>0),
 	note TEXT NOT NULL DEFAULT '',
+	due_date TEXT,
 	created_by INTEGER REFERENCES users(id),
 	created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -69,7 +73,56 @@ CREATE TABLE IF NOT EXISTS credit_payments(
 CREATE INDEX IF NOT EXISTS idx_credit_payments_customer ON credit_payments(customer_id);
 CREATE INDEX IF NOT EXISTS idx_credit_payments_session ON credit_payments(cash_session_id);
 `)
+	if err != nil {
+		return err
+	}
+	// Bancos já instalados: vencimento opcional do fiado.
+	rows, err := db.Query(`PRAGMA table_info(credit_accounts)`)
+	if err != nil {
+		return err
+	}
+	hasDue := false
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err == nil && name == "due_date" {
+			hasDue = true
+		}
+	}
+	rows.Close()
+	if !hasDue {
+		_, err = db.Exec(`ALTER TABLE credit_accounts ADD COLUMN due_date TEXT`)
+	}
 	return err
+}
+
+// migratePaymentsFiado: bancos antigos têm CHECK em payments sem 'fiado',
+// então toda venda fiado morria com "Could not save payment". Recria a
+// tabela preservando os pagamentos já gravados.
+func migratePaymentsFiado(db *sql.DB) error {
+	var ddl string
+	err := db.QueryRow("SELECT COALESCE(sql,'') FROM sqlite_master WHERE type='table' AND name='payments'").Scan(&ddl)
+	if err != nil || ddl == "" || strings.Contains(ddl, "'fiado'") {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stmt := range []string{
+		`CREATE TABLE payments_fiado_new(id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL REFERENCES sales(id), method TEXT NOT NULL CHECK(method IN('cash','pix','debit','credit','voucher','fiado','other')), amount_cents INTEGER NOT NULL CHECK(amount_cents>=0), external_reference TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+		`INSERT INTO payments_fiado_new(id,sale_id,method,amount_cents,external_reference,created_at) SELECT id,sale_id,method,amount_cents,external_reference,created_at FROM payments`,
+		`DROP TABLE payments`,
+		`ALTER TABLE payments_fiado_new RENAME TO payments`,
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ensureRodada3 prepares the new tables on demand so tenant databases created
@@ -1054,6 +1107,22 @@ func (a *App) credit(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		userID := requestUserID(a, r)
+		if req.SaleID > 0 {
+			var existingID, existingAmount int64
+			err := a.db.QueryRow("SELECT id,amount_cents FROM credit_accounts WHERE sale_id=? ORDER BY id LIMIT 1", req.SaleID).Scan(&existingID, &existingAmount)
+			if err == nil {
+				debt, paid, berr := a.creditBalance(a.db, req.CustomerID)
+				if berr != nil {
+					http.Error(w, "Não foi possível ler o saldo do fiado", 500)
+					return
+				}
+				jsonOut(w, 200, map[string]any{
+					"id": existingID, "customer_id": req.CustomerID, "customer_name": customerName,
+					"sale_id": req.SaleID, "amount_cents": existingAmount, "balance_cents": debt - paid,
+				})
+				return
+			}
+		}
 		res, err := a.db.Exec(`INSERT INTO credit_accounts(customer_id,sale_id,amount_cents,note,created_by) VALUES(?,NULLIF(?,0),?,?,?)`,
 			req.CustomerID, req.SaleID, req.Amount, req.Note, nullableUserID(userID))
 		if err != nil {

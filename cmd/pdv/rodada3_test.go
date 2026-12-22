@@ -518,3 +518,42 @@ func TestSupportCodeRefusals(t *testing.T) {
 		t.Fatal("código de suporte não pode ativar licença")
 	}
 }
+
+func TestSaleFiadoEndToEnd(t *testing.T) {
+	app := newRodada3TestApp(t)
+	cashier := rodada3Session(t, app, "caixa-fiado", "cashier")
+	if _, err := app.db.Exec(`INSERT INTO products(code,name,unit,price_cents,stock,active) VALUES('FIA1','Arroz 5kg','UN',2500,10,1);
+		INSERT INTO customers(name) VALUES('Maria Fiado')`); err != nil { t.Fatal(err) }
+	rec := rodada3Request(t, app.cash, http.MethodPost, "/api/cash", `{"action":"open","amount_cents":0}`, cashier)
+	if rec.Code != 201 { t.Fatalf("abrir caixa (%d): %s", rec.Code, rec.Body.String()) }
+	// Fiado sem cliente recusa sem gravar venda.
+	rec = rodada3Request(t, app.createSale, http.MethodPost, "/api/sales",
+		`{"items":[{"code":"FIA1","quantity":1}],"payments":[{"method":"fiado","amount_cents":2500}]}`, cashier)
+	if rec.Code != 400 { t.Fatalf("fiado sem cliente deveria ser 400, veio %d: %s", rec.Code, rec.Body.String()) }
+	// Fiado com cliente: venda + pagamento fiado + dívida, tudo de uma vez.
+	rec = rodada3Request(t, app.createSale, http.MethodPost, "/api/sales",
+		`{"items":[{"code":"FIA1","quantity":2}],"payments":[{"method":"fiado","amount_cents":5000}],"customer_id":1,"credit_due_date":"2027-01-15"}`, cashier)
+	if rec.Code != 201 { t.Fatalf("venda fiado (%d): %s", rec.Code, rec.Body.String()) }
+	saleID := int64(rodada3JSON(t, rec)["id"].(float64))
+	var payMethod string; var debt int64; var stock float64
+	if err := app.db.QueryRow("SELECT method FROM payments WHERE sale_id=?", saleID).Scan(&payMethod); err != nil { t.Fatal(err) }
+	if err := app.db.QueryRow("SELECT COALESCE(SUM(amount_cents),0) FROM credit_accounts WHERE customer_id=1 AND sale_id=?", saleID).Scan(&debt); err != nil { t.Fatal(err) }
+	if err := app.db.QueryRow("SELECT stock FROM products WHERE code='FIA1'").Scan(&stock); err != nil { t.Fatal(err) }
+	var dueDate string
+	if err := app.db.QueryRow("SELECT COALESCE(due_date,'') FROM credit_accounts WHERE customer_id=1 AND sale_id=?", saleID).Scan(&dueDate); err != nil { t.Fatal(err) }
+	if dueDate != "2027-01-15" { t.Fatalf("vencimento fiado não salvo: %q", dueDate) }
+	if payMethod != "fiado" || debt != 5000 || stock != 8 {
+		t.Fatalf("fiado inconsistente: method=%s debt=%d stock=%v", payMethod, debt, stock)
+	}
+	// Registrar de novo pelo /api/credit (cliente antigo) não duplica a dívida.
+	rec = rodada3Request(t, app.credit, http.MethodPost, "/api/credit",
+		fmt.Sprintf(`{"customer_id":1,"sale_id":%d,"amount_cents":5000}`, saleID), cashier)
+	if rec.Code != 200 && rec.Code != 201 { t.Fatalf("credit idempotente (%d): %s", rec.Code, rec.Body.String()) }
+	if err := app.db.QueryRow("SELECT COALESCE(SUM(amount_cents),0) FROM credit_accounts WHERE customer_id=1").Scan(&debt); err != nil { t.Fatal(err) }
+	if debt != 5000 { t.Fatalf("dívida duplicada: %d", debt) }
+	// Saldo aparece na tela Fiado.
+	rec = rodada3Request(t, app.credit, http.MethodGet, "/api/credit", "", cashier)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"balance_cents":5000`) {
+		t.Fatalf("saldo fiado (%d): %s", rec.Code, rec.Body.String())
+	}
+}

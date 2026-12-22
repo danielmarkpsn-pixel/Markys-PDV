@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -32,7 +33,13 @@ type licenseState struct {
 	ActivatedAt    string
 	Legacy         bool
 	AnchorTampered bool // âncora adulterada/ilegível: teste falha fechado
+	KeyValid       bool // chave gravada revalidada (assinatura + esta máquina)
+	LegacyTrusted  bool // legado confirmado pela âncora/primeira detecção
 }
+
+// licensePublicKey é a pública embutida; variável só para os testes
+// assinarem chaves com um par descartável.
+var licensePublicKey = func() ed25519.PublicKey { return licenca.PublicaEmbutida() }
 
 func ensureLicenseTable(db *sql.DB) error {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS license_state(
@@ -89,6 +96,7 @@ func ensureLicenseState(db *sql.DB, now time.Time) (licenseState, error) {
 		return st, err
 	}
 	anchor, anchorExists, anchorTampered := loadLicenseAnchor()
+	newLegacy := false
 	var trialStarted, activatedKey, customerName, activatedAt, lastSeen string
 	var legacy int
 	err := db.QueryRow(`SELECT trial_started_at,activated_key,customer_name,activated_at,legacy,last_seen_at FROM license_state WHERE id=1`).
@@ -99,6 +107,7 @@ func ensureLicenseState(db *sql.DB, now time.Time) (licenseState, error) {
 		// esta versão — banco restaurado com usuários não vira "legada".
 		if !anchorExists && hasExistingData(db) {
 			legacy = 1
+			newLegacy = true
 		}
 		started := now.UTC().Format("2006-01-02 15:04:05")
 		if _, err := db.Exec(`INSERT INTO license_state(id,trial_started_at,legacy,last_seen_at) VALUES(1,?,?,?)`, started, legacy, started); err != nil {
@@ -132,11 +141,21 @@ func ensureLicenseState(db *sql.DB, now time.Time) (licenseState, error) {
 		if anchorSeen := parseAnchorTime(anchor.LastSeenAt); anchorSeen.After(st.LastSeenAt) {
 			st.LastSeenAt = anchorSeen
 		}
-		if anchor.Activated && !st.activated() {
-			// Ativação registrada na âncora (ex.: banco restaurado de antes
-			// da ativação) continua valendo.
-			st.Legacy = true
-		}
+	}
+	// Ativação REVALIDADA a cada consulta: chave gravada só vale com
+	// assinatura íntegra para ESTA máquina — editar o SQLite com uma chave
+	// inventada ou de outro PC não ativa. Legado só vale confirmado: ou
+	// detectado agora (dados pré-licença, sem âncora), ou com a âncora
+	// (assinada e amarrada à máquina) registrando a ativação. legacy=1
+	// editado num banco em teste não tem âncora ativada e não vale.
+	if st.ActivatedKey != "" {
+		_, err := licenca.ValidarChave(licensePublicKey(), st.ActivatedKey, licenca.CodigoMaquina(machineFingerprint()))
+		st.KeyValid = err == nil
+	}
+	anchorActivated := anchorExists && !anchorTampered && anchor.Activated
+	st.LegacyTrusted = newLegacy || anchorActivated
+	if !st.LegacyTrusted {
+		st.Legacy = false
 	}
 	st.AnchorTampered = anchorTampered
 	// Relógio monotônico: guarda a maior data já vista. Se o relógio do
@@ -157,7 +176,7 @@ func ensureLicenseState(db *sql.DB, now time.Time) (licenseState, error) {
 	return st, nil
 }
 
-func (st licenseState) activated() bool { return st.Legacy || st.ActivatedKey != "" }
+func (st licenseState) activated() bool { return st.KeyValid || st.LegacyTrusted }
 
 // statusAt: "ativada" | "teste" | "vencida", plus whole trial days remaining.
 func (st licenseState) statusAt(now time.Time) (string, int) {
@@ -246,7 +265,7 @@ func (a *App) licenseActivate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Cole a chave de ativação para continuar.", http.StatusBadRequest)
 		return
 	}
-	payload, err := licenca.ValidarChave(licenca.PublicaEmbutida(), body.Key, a.machineCode())
+	payload, err := licenca.ValidarChave(licensePublicKey(), body.Key, a.machineCode())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/xml"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const nfeExemplo = `<?xml version="1.0" encoding="UTF-8"?>
@@ -238,4 +241,163 @@ func itoa(i int) string {
 		return string(rune('0' + i))
 	}
 	return string(rune('0'+i/10)) + string(rune('0'+i%10))
+}
+
+// ---- Lote 4 (auditoria item 13): XML malicioso não trava nem estoura ----
+
+func lote4Sheet(rows string) string {
+	return `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>` +
+		`<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">` +
+		`<Worksheet ss:Name="Produtos"><Table>` + rows + `</Table></Worksheet></Workbook>`
+}
+
+const lote4Header = `<Row><Cell><Data ss:Type="String">Nome do produto</Data></Cell><Cell><Data ss:Type="String">Preço de venda (R$)</Data></Cell></Row>`
+
+// ss:Index gigante/inválido: antes alocava bilhões de células vazias
+// (OOM fatal, derrubava o sistema); agora erro claro e imediato.
+func TestXMLLote4IndexGiganteNaoTrava(t *testing.T) {
+	for _, idx := range []string{"200000000", "257", "0", "-3", "abc", "99999999999999999999999"} {
+		raw := lote4Sheet(lote4Header +
+			`<Row><Cell ss:Index="` + idx + `"><Data>Arroz</Data></Cell><Cell><Data>10</Data></Cell></Row>`)
+		start := time.Now()
+		_, err := parseXMLCatalog([]byte(raw))
+		if err == nil || !strings.Contains(err.Error(), "coluna inválida") {
+			t.Fatalf("ss:Index=%s: esperava erro de coluna inválida, veio %v", idx, err)
+		}
+		if time.Since(start) > 5*time.Second {
+			t.Fatalf("ss:Index=%s demorou demais: %v", idx, time.Since(start))
+		}
+	}
+}
+
+// XML muito aninhado: erro claro no limite, sem estourar a pilha;
+// aninhamento legítimo (catálogo dentro de várias camadas) importa.
+func TestXMLLote4AninhadoProfundo(t *testing.T) {
+	deep := strings.Repeat("<a>", 600000) + strings.Repeat("</a>", 600000) // 4,2 MB
+	start := time.Now()
+	if _, err := parseXMLCatalog([]byte(deep)); err == nil || !strings.Contains(err.Error(), "aninhados") {
+		t.Fatalf("600 mil níveis: esperava erro de aninhamento, veio %v", err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("aninhado demorou demais: %v", time.Since(start))
+	}
+	over := strings.Repeat("<a>", maxXMLDepth+1) + strings.Repeat("</a>", maxXMLDepth+1)
+	if _, err := parseXMLCatalog([]byte(over)); err == nil || !strings.Contains(err.Error(), "aninhados") {
+		t.Fatalf("limite+1 níveis: esperava erro de aninhamento, veio %v", err)
+	}
+	// 97 camadas + produto (profundidade máxima 99): importa normal.
+	ok := strings.Repeat("<a>", 97) +
+		`<produto><nome>Resistor 10k</nome><preco>12.90</preco></produto>` +
+		strings.Repeat("</a>", 97)
+	items, err := parseXMLCatalog([]byte(ok))
+	if err != nil || len(items) != 1 || items[0].Name != "Resistor 10k" {
+		t.Fatalf("aninhamento legítimo quebrou: items=%+v err=%v", items, err)
+	}
+}
+
+// Amplificação por nós/atributos dentro dos 5 MB: teto com erro claro.
+func TestXMLLote4MuitosElementosEAtributos(t *testing.T) {
+	many := "<r>" + strings.Repeat("<a/>", 1200000) + "</r>" // ~4,8 MB
+	start := time.Now()
+	if _, err := parseXMLCatalog([]byte(many)); err == nil || !strings.Contains(err.Error(), "elementos demais") {
+		t.Fatalf("1,2M elementos: esperava teto de elementos, veio %v", err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("muitos elementos demorou demais: %v", time.Since(start))
+	}
+	var b strings.Builder
+	b.WriteString("<r")
+	for i := 0; i <= maxXMLAttrs; i++ {
+		fmt.Fprintf(&b, ` a%d="1"`, i)
+	}
+	b.WriteString("/>")
+	if _, err := parseXMLCatalog([]byte(b.String())); err == nil || !strings.Contains(err.Error(), "atributos demais") {
+		t.Fatalf("atributos demais: esperava teto de atributos, veio %v", err)
+	}
+}
+
+// Planilha: linhas, colunas e células demais caem no teto com erro claro,
+// sem montar a planilha inteira na memória antes.
+func TestXMLLote4PlanilhaLinhasColunasCelulas(t *testing.T) {
+	var rows strings.Builder
+	rows.WriteString(lote4Header)
+	for i := 0; i < maxSpreadsheetRows; i++ { // cabeçalho + 10.000 = 10.001 linhas
+		rows.WriteString(`<Row><Cell><Data>Produto</Data></Cell><Cell><Data>9.9</Data></Cell></Row>`)
+	}
+	if _, err := parseXMLCatalog([]byte(lote4Sheet(rows.String()))); err == nil || !strings.Contains(err.Error(), "linhas demais") {
+		t.Fatalf("linhas demais: veio %v", err)
+	}
+	wide := "<Row>" + strings.Repeat(`<Cell><Data>x</Data></Cell>`, maxSpreadsheetCols+1) + "</Row>"
+	if _, err := parseXMLCatalog([]byte(lote4Sheet(wide + lote4Header))); err == nil || !strings.Contains(err.Error(), "colunas demais") {
+		t.Fatalf("colunas demais: veio %v", err)
+	}
+	// Células: pelo arquivo o teto de elementos (300 mil) dispara antes;
+	// direto no parseSpreadsheetML prova o teto de células em si.
+	cellRow := xmlCatalogNode{XMLName: xml.Name{Local: "Row"}}
+	for i := 0; i < maxSpreadsheetCols; i++ {
+		cellRow.Children = append(cellRow.Children, xmlCatalogNode{XMLName: xml.Name{Local: "Cell"}})
+	}
+	table := xmlCatalogNode{XMLName: xml.Name{Local: "Table"}}
+	for i := 0; i < 2000; i++ { // 2.000 x 256 = 512 mil células
+		table.Children = append(table.Children, cellRow)
+	}
+	if _, err := parseSpreadsheetML(table); err == nil || !strings.Contains(err.Error(), "células demais") {
+		t.Fatalf("células demais: veio %v", err)
+	}
+}
+
+// Legítimo não quebra: ss:Index esparso do Excel (pula coluna vazia),
+// célula na última coluna permitida, planilha cheia de 5.000 produtos
+// (5.001 cai no erro de produtos de sempre) e NF-e com 1.000 itens.
+func TestXMLLote4LegitimoNaoQuebra(t *testing.T) {
+	sparse := lote4Sheet(
+		`<Row><Cell ss:Index="1"><Data>Código interno / SKU</Data></Cell><Cell ss:Index="3"><Data>Nome do produto</Data></Cell><Cell ss:Index="5"><Data>Preço de venda (R$)</Data></Cell></Row>` +
+			`<Row><Cell ss:Index="1"><Data>7</Data></Cell><Cell ss:Index="3"><Data>Resistor 10k</Data></Cell><Cell ss:Index="5"><Data>12.9</Data></Cell><Cell ss:Index="256"><Data>extra</Data></Cell></Row>`)
+	items, err := parseXMLCatalog([]byte(sparse))
+	if err != nil || len(items) != 1 || items[0].Code != "7" || items[0].Name != "Resistor 10k" || items[0].Price != 12.90 {
+		t.Fatalf("ss:Index esparso legítimo quebrou: items=%+v err=%v", items, err)
+	}
+
+	var sheet strings.Builder
+	sheet.WriteString(lote4Header)
+	for i := 1; i <= maxXMLProducts; i++ {
+		fmt.Fprintf(&sheet, `<Row><Cell><Data>Produto %d</Data></Cell><Cell><Data>9.9</Data></Cell></Row>`, i)
+	}
+	items, err = parseXMLCatalog([]byte(lote4Sheet(sheet.String())))
+	if err != nil || len(items) != maxXMLProducts {
+		t.Fatalf("planilha com 5.000 produtos quebrou: %d itens err=%v", len(items), err)
+	}
+	sheet.WriteString(`<Row><Cell><Data>Produto extra</Data></Cell><Cell><Data>9.9</Data></Cell></Row>`)
+	if _, err := parseXMLCatalog([]byte(lote4Sheet(sheet.String()))); err == nil || !strings.Contains(err.Error(), "mais de 5.000 produtos") {
+		t.Fatalf("5.001 produtos: esperava erro de produtos, veio %v", err)
+	}
+
+	var nfe strings.Builder
+	nfe.WriteString(`<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe>`)
+	for i := 1; i <= 1000; i++ {
+		fmt.Fprintf(&nfe, `<det nItem="%d"><prod><cProd>%d</cProd><cEAN>789%010d</cEAN><xProd>PRODUTO %d</xProd><NCM>10063021</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>5.5000000000</vUnCom><vProd>11.00</vProd></prod><imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>11.00</vBC><pICMS>18.00</pICMS><vICMS>1.98</vICMS></ICMS00></ICMS><PIS><PISAliq><CST>01</CST><vBC>11.00</vBC><pPIS>1.65</pPIS><vPIS>0.18</vPIS></PISAliq></PIS><COFINS><COFINSAliq><CST>01</CST><vBC>11.00</vBC><pCOFINS>7.60</pCOFINS><vCOFINS>0.84</vCOFINS></COFINSAliq></COFINS></imposto></det>`, i, i, i, i)
+	}
+	nfe.WriteString(`</infNFe></NFe></nfeProc>`)
+	items, err = parseXMLCatalog([]byte(nfe.String()))
+	if err != nil || len(items) != 1000 || !items[0].IsNFe || items[0].Cost != 5.50 {
+		t.Fatalf("NF-e com 1.000 itens quebrou: %d itens err=%v", len(items), err)
+	}
+}
+
+// Na rota: arquivo malicioso vira 422 com mensagem clara e a prévia
+// seguinte (legítima) funciona — o sistema não cai.
+func TestXMLLote4PreviewMalicioso422EDepoisFunciona(t *testing.T) {
+	app := newRodada3TestApp(t)
+	raw := lote4Sheet(lote4Header +
+		`<Row><Cell ss:Index="200000000"><Data>Arroz</Data></Cell><Cell><Data>10</Data></Cell></Row>`)
+	rec := httptest.NewRecorder()
+	app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(raw)))
+	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "coluna inválida") {
+		t.Fatalf("malicioso: esperava 422 claro, veio %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(planilhaEletronica)))
+	if rec.Code != 200 {
+		t.Fatalf("legítimo depois do malicioso: %d: %s", rec.Code, rec.Body.String())
+	}
 }

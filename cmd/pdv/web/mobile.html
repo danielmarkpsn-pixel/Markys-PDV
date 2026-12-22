@@ -76,8 +76,10 @@ video{width:100%;border-radius:14px;margin-top:10px;background:#000}
 <script>
 "use strict";
 var $=function(s){return document.querySelector(s)};
-var cart=[],method=null,pixPayload="";
+var cart=[],method=null,pixPayload="",saleKey=null,salePayload='',saleSubmitting=false;
 function brl(c){return (c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function parseMoney(v){var s=String(v==null?'':v).trim().replace(/R\$/gi,'').replace(/\s+/g,'');if(!s)return NaN;var neg=s.charAt(0)==='-';if(neg||s.charAt(0)==='+')s=s.slice(1);if(!/^[0-9.,]+$/.test(s))return NaN;var n;if(s.indexOf(',')>=0){if(s.indexOf(',')!==s.lastIndexOf(','))return NaN;n=Number(s.replace(/\./g,'').replace(',','.'))}else if(s.indexOf('.')>=0){var parts=s.split('.');if(parts.length>1&&parts.slice(1).every(function(g){return g.length===3}))n=Number(parts.join(''));else n=Number(parts.slice(0,-1).join('')+'.'+parts[parts.length-1])}else n=Number(s);return isFinite(n)?Math.round((neg?-n:n)*100):NaN}
+function newIdempotencyKey(){try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID()}catch(e){}try{var b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;var h=Array.from(b,function(x){return x.toString(16).padStart(2,'0')}).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}catch(e){return 'pdv-'+Date.now()+'-'+Math.random().toString(16).slice(2)+Math.random().toString(16).slice(2)}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 async function api(path,opts){opts=opts||{};var r=await fetch(path,{method:opts.method||'GET',headers:{'Content-Type':'application/json'},body:opts.body?JSON.stringify(opts.body):undefined});var t=await r.text();var d=null;try{d=JSON.parse(t)}catch(e){}if(!r.ok)throw Error((d&&d.error)||t||'Erro '+r.status);return d}
 function show(v){['loginView','posView','payView'].forEach(function(id){$('#'+id).hidden=id!==v});$('#foot').hidden=v!=='posView';$('#logoutBtn').hidden=v==='loginView'}
@@ -105,7 +107,7 @@ function render(){var box=$('#items');
  box.querySelectorAll('button').forEach(function(b){b.onclick=function(){var i=cart[Number(b.dataset.i)];i.qty+=b.dataset.a==='+'?1:-1;if(i.qty<=0)cart.splice(Number(b.dataset.i),1);render()}});
  $('#total').textContent=brl(totalCents());$('#finishBtn').disabled=!cart.length}
 var METHODS=[[1,'Dinheiro','cash'],[2,'Pix','pix'],[3,'Débito','debit'],[4,'Crédito','credit'],[5,'Vale','voucher'],[6,'Fiado','fiado']];
-$('#finishBtn').onclick=function(){method=null;pixPayload='';$('#payTotal').textContent=brl(totalCents());
+$('#finishBtn').onclick=function(){method=null;pixPayload='';saleKey=newIdempotencyKey();salePayload='';$('#payTotal').textContent=brl(totalCents());
  $('#payGrid').innerHTML=METHODS.map(function(m){return '<button class="pay" data-m="'+m[2]+'"><span>'+m[0]+'</span>'+m[1]+'</button>'}).join('');
  $('#payGrid').querySelectorAll('.pay').forEach(function(b){b.onclick=function(){selectMethod(b.dataset.m)}});
  $('#cashBox').hidden=$('#fiadoBox').hidden=$('#pixBox').hidden=true;$('#payMsg').textContent='';show('payView')};
@@ -115,19 +117,19 @@ async function selectMethod(m){method=m;$('#payGrid').querySelectorAll('.pay').f
  if(m==='fiado'){try{var cs=await api('/api/customers');$('#fiadoCustomer').innerHTML=cs.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+'</option>'}).join('')||'<option value="">Nenhum cliente cadastrado</option>'}catch(e){$('#payMsg').textContent=e.message}}
  if(m==='pix'){try{var d=await api('/api/pix/payload?amount_cents='+totalCents());pixPayload=d.payload;drawQr($('#pixCanvas'),pixPayload)}
   catch(e){$('#pixBox').hidden=true;var mm=$('#payMsg');mm.className='msg err';mm.textContent=e.message+' Cadastre a chave Pix no computador.'}}}
-$('#received').addEventListener('input',function(){var v=parseFloat(this.value.replace(',','.'))||0;var diff=Math.round(v*100)-totalCents();
+$('#received').addEventListener('input',function(){var v=parseMoney(this.value);if(!isFinite(v))v=0;var diff=v-totalCents();
  $('#changeMsg').textContent=diff>=0?'Troco: '+brl(diff):'Faltam '+brl(-diff);$('#changeMsg').className='msg '+(diff>=0?'ok':'err')});
 $('#copyPix').onclick=async function(){try{await navigator.clipboard.writeText(pixPayload);this.textContent='Copiado!'}catch(e){this.textContent='Não foi possível copiar'}};
 $('#backBtn').onclick=function(){show('posView')};
-$('#confirmBtn').onclick=async function(){var m=$('#payMsg');m.className='msg';
+$('#confirmBtn').onclick=async function(){if(saleSubmitting)return;var m=$('#payMsg');m.className='msg';
  if(!method){m.className='msg err';m.textContent='Escolha a forma de pagamento.';return}
  var total=totalCents(),customerId=0;
- if(method==='cash'){var v=Math.round((parseFloat($('#received').value.replace(',','.'))||0)*100);if(v<total){m.className='msg err';m.textContent='Valor recebido menor que o total.';return}}
+ if(method==='cash'){var v=parseMoney($('#received').value);if(!isFinite(v)||v<total){m.className='msg err';m.textContent='Valor recebido menor que o total.';return}}
  if(method==='fiado'){customerId=Number($('#fiadoCustomer').value||0);if(!customerId){m.className='msg err';m.textContent='Fiado precisa de cliente cadastrado.';return}}
- this.disabled=true;m.textContent='Registrando venda…';
- try{var sale=await api('/api/sales',{method:'POST',body:{items:cart.map(function(i){return{code:i.code,quantity:i.qty}}),customer_id:customerId,payments:[{method:method,amount_cents:total}],discount_cents:0}});
+ saleSubmitting=true;this.disabled=true;m.textContent='Registrando venda…';
+ try{var payload={items:cart.map(function(i){return{code:i.code,quantity:i.qty}}),customer_id:customerId,payments:[{method:method,amount_cents:total}],discount_cents:0};var payloadStr=JSON.stringify(payload);if(!saleKey||(salePayload&&salePayload!==payloadStr))saleKey=newIdempotencyKey();salePayload=payloadStr;payload.idempotency_key=saleKey;var sale=await api('/api/sales',{method:'POST',body:payload});saleKey=null;salePayload='';
   cart=[];render();show('posView');loadCash();var pm=$('#posMsg');pm.className='msg ok';pm.textContent='Venda '+sale.sale_number+' concluída: '+brl(total)+'.';$('#search').focus()}
- catch(e){m.className='msg err';m.textContent=e.message}finally{this.disabled=false}};
+ catch(e){m.className='msg err';m.textContent=e.message}finally{saleSubmitting=false;this.disabled=false}};
 var stream=null;
 $('#scanBtn').onclick=async function(){var m=$('#posMsg');
  if(!('BarcodeDetector' in window)||!navigator.mediaDevices){m.className='msg err';m.textContent='Este navegador não lê código pela câmera. Digite ou busque pelo nome.';return}

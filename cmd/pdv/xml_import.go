@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -41,9 +42,94 @@ type xmlCatalogItem struct {
 
 type xmlCatalogNode struct {
 	XMLName  xml.Name
-	Attrs    []xml.Attr       `xml:",any,attr"`
-	Text     string           `xml:",chardata"`
-	Children []xmlCatalogNode `xml:",any"`
+	Attrs    []xml.Attr
+	Text     string
+	Children []xmlCatalogNode
+}
+
+// Limites da importação de XML (auditoria item 13): arquivo malicioso
+// dentro dos 5 MB não pode travar nem estourar a memória do caixa.
+// Folga larga sobre o legítimo: NF-e tem ~8 níveis e, mesmo com imposto
+// detalhado, ~55 elementos por item; planilha de supermercado/eletrônica
+// tem poucas dezenas de colunas e o teto de produtos é 5.000.
+const (
+	maxXMLBytes         = 5 << 20
+	maxXMLDepth         = 100
+	maxXMLElements      = 300000
+	maxXMLAttrs         = 200000
+	maxXMLProducts      = 5000
+	maxSpreadsheetRows  = 10000
+	maxSpreadsheetCols  = 256
+	maxSpreadsheetCells = 500000
+)
+
+// parseXMLTree monta a árvore de forma iterativa (sem recursão do
+// encoding/xml) cortando profundidade, elementos e atributos com erro
+// claro antes de alocar memória demais.
+func parseXMLTree(raw []byte) (xmlCatalogNode, error) {
+	type frame struct {
+		name     xml.Name
+		attrs    []xml.Attr
+		text     *strings.Builder // ponteiro: frame é copiado ao crescer a pilha
+		children []xmlCatalogNode
+	}
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	dec.Strict = true
+	var stack []frame
+	var root *xmlCatalogNode
+	elements, attrs := 0, 0
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return xmlCatalogNode{}, fmt.Errorf("XML inválido: %w", err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if root != nil && len(stack) == 0 {
+				return xmlCatalogNode{}, errors.New("XML inválido: o arquivo tem mais de um elemento raiz.")
+			}
+			if len(stack) >= maxXMLDepth {
+				return xmlCatalogNode{}, fmt.Errorf("O XML é complexo demais (elementos aninhados além do limite de %d níveis). Envie o XML da NF-e do fornecedor ou a planilha exportada em XML, sem alterações.", maxXMLDepth)
+			}
+			elements++
+			if elements > maxXMLElements {
+				return xmlCatalogNode{}, fmt.Errorf("O XML tem elementos demais (limite de %d por arquivo). Divida o arquivo e importe em partes.", maxXMLElements)
+			}
+			attrs += len(t.Attr)
+			if attrs > maxXMLAttrs {
+				return xmlCatalogNode{}, fmt.Errorf("O XML tem atributos demais (limite de %d por arquivo). Divida o arquivo e importe em partes.", maxXMLAttrs)
+			}
+			stack = append(stack, frame{name: t.Name, attrs: t.Attr, text: &strings.Builder{}})
+		case xml.EndElement:
+			if len(stack) == 0 {
+				return xmlCatalogNode{}, errors.New("XML inválido: fechamento de elemento sem abertura.")
+			}
+			f := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			node := xmlCatalogNode{XMLName: f.name, Attrs: f.attrs, Text: f.text.String(), Children: f.children}
+			if len(stack) == 0 {
+				root = &node
+			} else {
+				parent := &stack[len(stack)-1]
+				parent.children = append(parent.children, node)
+			}
+		case xml.CharData:
+			if len(stack) == 0 {
+				if strings.TrimSpace(string(t)) != "" {
+					return xmlCatalogNode{}, errors.New("XML inválido: texto fora do elemento raiz.")
+				}
+			} else {
+				stack[len(stack)-1].text.Write(t)
+			}
+		}
+	}
+	if root == nil {
+		return xmlCatalogNode{}, errors.New("O arquivo não contém um XML válido. Envie o XML da NF-e do fornecedor ou a planilha exportada em XML.")
+	}
+	return *root, nil
 }
 
 func (n xmlCatalogNode) attr(local string) string {
@@ -69,22 +155,48 @@ func stripAccents(s string) string {
 // parseSpreadsheetML: XML de planilha do Excel (Workbook/Worksheet/Table/
 // Row/Cell/Data), formato do arquivo real do dan. A primeira linha é o
 // cabeçalho e mapeia as colunas; preço aqui é VENDA e quantidade é o
-// estoque inicial. Retorna nil se não for planilha.
-func parseSpreadsheetML(root xmlCatalogNode) []xmlCatalogItem {
+// estoque inicial. Retorna nil, nil se não for planilha; erro claro se
+// for planilha fora dos limites (ss:Index gigante, linhas/células demais).
+func parseSpreadsheetML(root xmlCatalogNode) ([]xmlCatalogItem, error) {
 	var rows [][]string
+	var walkErr error
+	rowCount, cellCount := 0, 0
 	var walk func(xmlCatalogNode)
 	walk = func(n xmlCatalogNode) {
+		if walkErr != nil {
+			return
+		}
 		if n.XMLName.Local == "Row" {
+			rowCount++
+			if rowCount > maxSpreadsheetRows {
+				walkErr = fmt.Errorf("A planilha tem linhas demais (limite de %d linhas por arquivo). Divida o arquivo e importe em partes.", maxSpreadsheetRows)
+				return
+			}
 			var cells []string
 			for _, c := range n.Children {
 				if c.XMLName.Local != "Cell" {
 					continue
 				}
-				// ss:Index pula colunas vazias (célula esparsa)
-				if idx, err := strconv.Atoi(c.attr("Index")); err == nil && idx > 0 {
+				cellCount++
+				if cellCount > maxSpreadsheetCells {
+					walkErr = fmt.Errorf("A planilha tem células demais (limite de %d células por arquivo). Divida o arquivo e importe em partes.", maxSpreadsheetCells)
+					return
+				}
+				// ss:Index pula colunas vazias (célula esparsa). Índice
+				// fora do limite NÃO vira alocação: erro claro na hora.
+				if rawIdx := strings.TrimSpace(c.attr("Index")); rawIdx != "" {
+					idx, err := strconv.Atoi(rawIdx)
+					if err != nil || idx < 1 || idx > maxSpreadsheetCols {
+						walkErr = fmt.Errorf("A planilha tem uma célula em coluna inválida (ss:Index=%q; limite de %d colunas). Exporte a planilha de novo pelo Excel e tente outra vez.", rawIdx, maxSpreadsheetCols)
+						return
+					}
 					for len(cells) < idx-1 {
 						cells = append(cells, "")
 					}
+				}
+				if len(cells) >= maxSpreadsheetCols {
+					walkErr = fmt.Errorf("A planilha tem colunas demais (limite de %d colunas por arquivo). Deixe só as colunas de código, nome, preço e quantidade e importe de novo.", maxSpreadsheetCols)
+					return
 				}
 				val := ""
 				for _, d := range c.Children {
@@ -104,8 +216,11 @@ func parseSpreadsheetML(root xmlCatalogNode) []xmlCatalogItem {
 		}
 	}
 	walk(root)
+	if walkErr != nil {
+		return nil, walkErr
+	}
 	if len(rows) < 2 {
-		return nil
+		return nil, nil
 	}
 	col := map[string]int{}
 	for i, h := range rows[0] {
@@ -132,7 +247,7 @@ func parseSpreadsheetML(root xmlCatalogNode) []xmlCatalogItem {
 	nameIdx, hasName := col["name"]
 	priceIdx, hasPrice := col["price"]
 	if !hasName || !hasPrice {
-		return nil
+		return nil, nil
 	}
 	get := func(row []string, key string) string {
 		if i, ok := col[key]; ok && i < len(row) {
@@ -166,8 +281,11 @@ func parseSpreadsheetML(root xmlCatalogNode) []xmlCatalogItem {
 			Barcode: get(row, "barcode"), Category: get(row, "category"),
 			Quantity: qty, IsNFe: false,
 		})
+		if len(out) > maxXMLProducts {
+			return nil, errors.New("A planilha contém mais de 5.000 produtos por arquivo.")
+		}
 	}
-	return out
+	return out, nil
 }
 
 func normalizeXMLKey(s string) string {
@@ -216,26 +334,28 @@ func parseXMLCatalog(raw []byte) ([]xmlCatalogItem, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("O arquivo XML está vazio.")
 	}
-	if len(raw) > 5<<20 {
+	if len(raw) > maxXMLBytes {
 		return nil, errors.New("O XML excede o limite de 5 MB.")
 	}
-	var root xmlCatalogNode
-	dec := xml.NewDecoder(strings.NewReader(string(raw)))
-	dec.Strict = true
-	if err := dec.Decode(&root); err != nil {
-		return nil, fmt.Errorf("XML inválido: %w", err)
+	root, err := parseXMLTree(raw)
+	if err != nil {
+		return nil, err
 	}
 	// Planilha do Excel (SpreadsheetML) primeiro: cabeçalho mapeia colunas.
-	if sheet := parseSpreadsheetML(root); len(sheet) > 0 {
-		if len(sheet) > 5000 {
-			return nil, errors.New("A planilha contém mais de 5.000 produtos por arquivo.")
-		}
+	sheet, err := parseSpreadsheetML(root)
+	if err != nil {
+		return nil, err
+	}
+	if len(sheet) > 0 {
 		return sheet, nil
 	}
 	var out []xmlCatalogItem
 	seen := map[string]bool{}
 	var walk func(xmlCatalogNode)
 	walk = func(n xmlCatalogNode) {
+		if len(out) > maxXMLProducts {
+			return // já estourou: para de andar, erro claro abaixo
+		}
 		m := xmlChildValues(n)
 		name := firstXMLValue(m, "nome", "name", "xProd", "descricao_produto", "product_name", "produto_nome")
 		vUnCom := firstXMLValue(m, "vUnCom")
@@ -284,7 +404,7 @@ func parseXMLCatalog(raw []byte) ([]xmlCatalogItem, error) {
 	if len(out) == 0 {
 		return nil, errors.New("Não encontrei produtos nesse XML. Envie o XML da nota fiscal (NF-e) do fornecedor ou um catálogo com nome e preço de cada produto.")
 	}
-	if len(out) > 5000 {
+	if len(out) > maxXMLProducts {
 		return nil, errors.New("O XML contém mais de 5.000 produtos por arquivo.")
 	}
 	return out, nil
@@ -326,7 +446,7 @@ func (a *App) xmlImportPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Método não permitido", 405)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxXMLBytes)
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "Não foi possível ler o XML (limite de 5 MB).", 400)

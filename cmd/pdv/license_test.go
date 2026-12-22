@@ -1,14 +1,36 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"example.com/markys-pdv/internal/licenca"
 	_ "modernc.org/sqlite"
 )
+
+// signedTestKey instala um par descartável como pública da licença e devolve
+// uma chave de ativação válida para esta máquina.
+func signedTestKey(t *testing.T) string {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := licensePublicKey
+	licensePublicKey = func() ed25519.PublicKey { return pub }
+	t.Cleanup(func() { licensePublicKey = original })
+	key, err := licenca.GerarChave(priv, licenca.Payload{
+		CodigoMaquina: licenca.CodigoMaquina(machineFingerprint()), Cliente: "Cliente"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
 
 // openLicenseTestDB points the license anchor at a fresh temp file (never the
 // real user config dir) and returns an empty in-memory database.
@@ -65,8 +87,9 @@ func TestLicenseTrialExpiresAndActivationFrees(t *testing.T) {
 	if !app.licenseBlocked() {
 		t.Fatal("teste vencido deveria bloquear as APIs de negócio")
 	}
-	// Ativação libera pra sempre.
-	if _, err := db.Exec(`UPDATE license_state SET activated_key='MKPDV-TESTE', customer_name='Cliente' WHERE id=1`); err != nil {
+	// Ativação libera pra sempre (chave assinada de verdade; a revalidação
+	// recusa chave inventada — ver lote3).
+	if _, err := db.Exec(`UPDATE license_state SET activated_key=?, customer_name='Cliente' WHERE id=1`, signedTestKey(t)); err != nil {
 		t.Fatal(err)
 	}
 	if app.licenseBlocked() {
@@ -216,7 +239,7 @@ func TestLicenseAnchorTamperedFailsClosedButActivatedAndLegacyPass(t *testing.T)
 		t.Fatalf("âncora adulterada deveria falhar fechado: %s", status)
 	}
 	// Ativada por chave: âncora adulterada nunca bloqueia.
-	if _, err := db.Exec(`UPDATE license_state SET activated_key='MKPDV-TESTE' WHERE id=1`); err != nil {
+	if _, err := db.Exec(`UPDATE license_state SET activated_key=? WHERE id=1`, signedTestKey(t)); err != nil {
 		t.Fatal(err)
 	}
 	st, err = ensureLicenseState(db, start.AddDate(0, 0, 2))
@@ -226,7 +249,8 @@ func TestLicenseAnchorTamperedFailsClosedButActivatedAndLegacyPass(t *testing.T)
 	if status, _ := st.statusAt(start.AddDate(0, 0, 2)); status != "ativada" {
 		t.Fatalf("ativada não pode ser bloqueada pela âncora: %s", status)
 	}
-	// Legada: idem.
+	// legacy=1 editado + âncora adulterada NÃO ativa (lote 3): sem chave
+	// válida nem âncora íntegra registrando ativação, falha fechado.
 	if _, err := db.Exec(`UPDATE license_state SET activated_key='', legacy=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +261,7 @@ func TestLicenseAnchorTamperedFailsClosedButActivatedAndLegacyPass(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status, _ := st.statusAt(start.AddDate(0, 0, 2)); status != "ativada" {
-		t.Fatalf("legada não pode ser bloqueada pela âncora: %s", status)
+	if status, _ := st.statusAt(start.AddDate(0, 0, 2)); status == "ativada" {
+		t.Fatal("legacy editado com âncora adulterada não pode ativar")
 	}
 }

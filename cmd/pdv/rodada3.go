@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,6 +33,9 @@ import (
 
 func ensureRodada3Tables(db *sql.DB) error {
 	if err := migratePaymentsFiado(db); err != nil {
+		return err
+	}
+	if err := ensureIdempotencyTable(db); err != nil {
 		return err
 	}
 	_, err := db.Exec(`
@@ -840,9 +844,11 @@ func (a *App) cashMovements(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, 200, out)
 	case http.MethodPost:
 		var req struct {
-			Type   string `json:"type"`
-			Amount int64  `json:"amount_cents"`
-			Reason string `json:"reason"`
+			Type            string `json:"type"`
+			Amount          int64  `json:"amount_cents"`
+			Reason          string `json:"reason"`
+			ManagerUsername string `json:"manager_username"`
+			ManagerPassword string `json:"manager_password"`
 		}
 		if !decodeJSON(w, r, &req) {
 			return
@@ -876,6 +882,38 @@ func (a *App) cashMovements(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		userID := requestUserID(a, r)
+		if req.Type == "sangria" {
+			// Sangria tira dinheiro da gaveta: operador só com gerente.
+			u := a.currentUser(r)
+			if u == nil || !isManagerRole(u.Role) {
+				if _, ok := a.verifyManagerCredentials(req.ManagerUsername, req.ManagerPassword); !ok {
+					http.Error(w, "Sangria exige autorização de gerente", 403)
+					return
+				}
+				a.writeAudit(userID, "manager_sangria_authorized", "cash_session", strconv.FormatInt(sessionID, 10), "Sangria autorizada por gerente")
+			}
+			// Teto: nunca acima do dinheiro esperado na gaveta.
+			var opening int64
+			if err := a.db.QueryRow("SELECT opening_amount_cents FROM cash_sessions WHERE id=?", sessionID).Scan(&opening); err != nil {
+				http.Error(w, "Erro ao consultar caixa", 500)
+				return
+			}
+			totals, err := cashPaymentTotals(a.db, sessionID)
+			if err != nil {
+				http.Error(w, "Erro ao calcular caixa", 500)
+				return
+			}
+			sangriaSoFar, reforcoSoFar, creditCash, err := cashMovementTotals(a.db, sessionID)
+			if err != nil {
+				http.Error(w, "Erro ao calcular caixa", 500)
+				return
+			}
+			expected := opening + totals["cash"] + reforcoSoFar - sangriaSoFar + creditCash
+			if req.Amount > expected {
+				http.Error(w, "Sangria maior que o dinheiro esperado na gaveta", 409)
+				return
+			}
+		}
 		res, err := a.db.Exec(`INSERT INTO cash_movements(cash_session_id,type,amount_cents,reason,operator_id) VALUES(?,?,?,?,?)`,
 			sessionID, req.Type, req.Amount, req.Reason, nullableUserID(userID))
 		if err != nil {
@@ -1010,14 +1048,25 @@ func (a *App) reportDay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Erro ao ler estoque baixo", 500)
 		return
 	}
+	// Fiado vendido é a receber, não dinheiro que entrou. Recebido do
+	// dia = vendas sem fiado + recebimentos de fiado do dia.
+	var fiadoTotal, creditReceived int64
+	_ = a.db.QueryRow(`SELECT COALESCE(SUM(p.amount_cents),0) FROM payments p JOIN sales s ON s.id=p.sale_id
+		WHERE s.status='completed' AND p.method='fiado' AND date(s.created_at,'localtime')=date(?)`, date).Scan(&fiadoTotal)
+	_ = a.db.QueryRow(`SELECT COALESCE(SUM(amount_cents),0) FROM credit_payments
+		WHERE date(created_at,'localtime')=date(?)`, date).Scan(&creditReceived)
+	received := total - fiadoTotal + creditReceived
 	jsonOut(w, 200, map[string]any{
-		"date":         date,
-		"total_cents":  total,
-		"count":        count,
-		"ticket_cents": ticket,
-		"by_method":    byMethod,
-		"top_product":  top,
-		"low_stock":    lowOut,
+		"date":                           date,
+		"total_cents":                    total,
+		"count":                          count,
+		"ticket_cents":                   ticket,
+		"by_method":                      byMethod,
+		"top_product":                    top,
+		"low_stock":                      lowOut,
+		"fiado_cents":                    fiadoTotal,
+		"credit_payments_received_cents": creditReceived,
+		"received_cents":                 received,
 	})
 }
 
@@ -1151,10 +1200,14 @@ func (a *App) credit(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// POST /api/credit/payments {customer_id, amount_cents, method} — parcial ou
-// total, sem passar do saldo. Pagamento em dinheiro com caixa aberto neste
-// terminal entra na gaveta (cash_session_id) e no esperado do fechamento;
-// sem caixa aberto é aceito e fica fora da gaveta (cash_session_id nulo).
+// POST /api/credit/payments {customer_id, amount_cents, method,
+// idempotency_key?} — parcial ou total, sem passar do saldo. Pagamento em
+// dinheiro com caixa aberto neste terminal entra na gaveta (cash_session_id)
+// e no esperado do fechamento; sem caixa aberto é aceito e fica fora da
+// gaveta (cash_session_id nulo). Idempotente: mesma chave (campo ou header
+// Idempotency-Key) devolve o pagamento original sem registrar outro; sem
+// chave, envio idêntico imediato do mesmo operador/terminal também é
+// reconhecido como repetição (ver idempotency.go).
 func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
@@ -1165,9 +1218,10 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		CustomerID int64  `json:"customer_id"`
-		Amount     int64  `json:"amount_cents"`
-		Method     string `json:"method"`
+		CustomerID     int64  `json:"customer_id"`
+		Amount         int64  `json:"amount_cents"`
+		Method         string `json:"method"`
+		IdempotencyKey string `json:"idempotency_key"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -1178,12 +1232,17 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Informe cliente, valor válido e forma de pagamento", 400)
 		return
 	}
+	clientIdempotencyKey, keyOK := idempotencyKeyFromRequest(r, req.IdempotencyKey)
+	if !keyOK {
+		http.Error(w, "Chave de idempotência inválida: use 8 a 128 caracteres [A-Za-z0-9._:-], igual no header e no corpo", 400)
+		return
+	}
 	var sessionID any
-	if req.Method == "cash" {
-		if terminalID, _, err := resolveCashTerminal(a.db, terminalKey(r)); err == nil {
-			if id, err := a.openCashSessionID(terminalID); err == nil {
-				sessionID = id
-			}
+	// Vincula ao caixa aberto em qualquer forma (relatório do caixa);
+	// o esperado em gaveta soma só a parte em dinheiro.
+	if terminalID, _, err := resolveCashTerminal(a.db, terminalKey(r)); err == nil {
+		if id, err := a.openCashSessionID(terminalID); err == nil {
+			sessionID = id
 		}
 	}
 	// Resolver o operador ANTES de abrir a transação: o banco roda com
@@ -1196,6 +1255,27 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	// Idempotência antes do saldo: retry do pagamento que zerou o fiado
+	// devolve o pagamento original, não "sem saldo em aberto".
+	idemHash := idempotencyHash(map[string]any{
+		"customer_id": req.CustomerID, "amount_cents": req.Amount, "method": req.Method,
+	})
+	idem := resolveIdempotency(clientIdempotencyKey, "credit_payment", idemHash, userID, terminalKey(r))
+	stored, replay, idemErr := lookupIdempotency(tx, "credit_payment", idem)
+	if errors.Is(idemErr, errIdempotencyConflict) {
+		http.Error(w, "Esta chave de idempotência já foi usada com outros dados de pagamento", 409)
+		return
+	}
+	if idemErr != nil {
+		http.Error(w, "Não foi possível verificar a idempotência do pagamento", 500)
+		return
+	}
+	if replay {
+		_ = tx.Rollback()
+		a.writeAudit(userID, "credit_payment_duplicate_replayed", "customer", strconv.FormatInt(req.CustomerID, 10), "Envio duplicado do mesmo pagamento de fiado reconhecido; nada gravado de novo")
+		replayIdempotency(w, stored)
+		return
+	}
 	var customerName string
 	if err := tx.QueryRow("SELECT name FROM customers WHERE id=?", req.CustomerID).Scan(&customerName); err != nil {
 		http.Error(w, "Cliente não encontrado", 404)
@@ -1226,17 +1306,31 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Não foi possível identificar o pagamento", 500)
 		return
 	}
+	responseBody, err := json.Marshal(map[string]any{
+		"id": id, "customer_id": req.CustomerID, "customer_name": customerName,
+		"amount_cents": req.Amount, "method": req.Method,
+		"balance_cents": balance - req.Amount, "cash_session_id": sessionID,
+	})
+	if err != nil {
+		http.Error(w, "Não foi possível registrar o pagamento", 500)
+		return
+	}
+	// A chave grava na mesma transação do pagamento.
+	if err := storeIdempotency(tx, "credit_payment", idem, userID, 201, responseBody, id); err != nil {
+		_ = tx.Rollback()
+		if isIdempotencyUniqueViolation(err) && a.replayAfterUniqueViolation(w, "credit_payment", idem) {
+			return
+		}
+		http.Error(w, "Não foi possível registrar o pagamento", 500)
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		http.Error(w, "Não foi possível confirmar o pagamento", 500)
 		return
 	}
 	a.writeAudit(userID, "credit_payment", "customer", strconv.FormatInt(req.CustomerID, 10),
 		fmt.Sprintf("Pagamento de fiado de %d centavos (%s) de %s", req.Amount, req.Method, customerName))
-	jsonOut(w, 201, map[string]any{
-		"id": id, "customer_id": req.CustomerID, "customer_name": customerName,
-		"amount_cents": req.Amount, "method": req.Method,
-		"balance_cents": balance - req.Amount, "cash_session_id": sessionID,
-	})
+	writeJSONBody(w, 201, responseBody)
 }
 
 // ------------------------------------------------- master via suporte ---
@@ -1272,20 +1366,46 @@ func (a *App) createOrPromoteMaster(code, username, displayName, password string
 		return nil, 500, errors.New("Não foi possível preparar o acesso master")
 	}
 	_, _ = ensureLicenseState(a.licenseDB(), time.Now())
-	normalized := strings.ReplaceAll(strings.ToUpper(strings.TrimSpace(code)), " ", "")
-	sum := sha256.Sum256([]byte(normalized))
+	// Uso único de verdade: o marcador hasheia a forma CANÔNICA do código
+	// (sem hífens, espaços nem quebras — a validação ignora tudo isso, então
+	// o marcador também precisa ignorar, senão tirar os hífens reusa).
+	// Também confere o marcador antigo (com hífens) de versões anteriores.
+	canonical := strings.NewReplacer("-", "", " ", "", "\n", "", "\r", "", "\t", "").Replace(strings.ToUpper(strings.TrimSpace(code)))
+	sum := sha256.Sum256([]byte(canonical))
 	usedKey := "support_code_used_" + hex.EncodeToString(sum[:])
-	if a.getSetting(usedKey) != "" {
+	legacyNormalized := strings.ReplaceAll(strings.ToUpper(strings.TrimSpace(code)), " ", "")
+	legacySum := sha256.Sum256([]byte(legacyNormalized))
+	legacyUsedKey := "support_code_used_" + hex.EncodeToString(legacySum[:])
+	// Reivindica o código e cria/promove o master na MESMA transação:
+	// erro ao gravar o uso não é ignorado e duas requisições simultâneas
+	// não passam as duas.
+	tx, err := a.db.Begin()
+	if err != nil {
+		return nil, 500, errors.New("Não foi possível preparar o acesso master")
+	}
+	defer tx.Rollback()
+	var existing string
+	if err := tx.QueryRow("SELECT value FROM settings WHERE key IN (?,?) LIMIT 1", usedKey, legacyUsedKey).Scan(&existing); err == nil {
+		return nil, http.StatusConflict, errors.New("Este código de suporte já foi usado. Peça um novo ao suporte MarKys.")
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, 500, errors.New("Não foi possível preparar o acesso master")
+	}
+	res, err := tx.Exec(`INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO NOTHING`,
+		usedKey, time.Now().Format(time.RFC3339))
+	if err != nil {
+		return nil, 500, errors.New("Não foi possível registrar o uso do código de suporte")
+	}
+	if claimed, _ := res.RowsAffected(); claimed == 0 {
 		return nil, http.StatusConflict, errors.New("Este código de suporte já foi usado. Peça um novo ao suporte MarKys.")
 	}
 	var id int64
-	err = a.db.QueryRow("SELECT id FROM users WHERE username=? COLLATE NOCASE", username).Scan(&id)
+	err = tx.QueryRow("SELECT id FROM users WHERE username=? COLLATE NOCASE", username).Scan(&id)
 	if err == nil {
-		if _, err = a.db.Exec("UPDATE users SET password_hash=?,display_name=?,role='admin',active=1 WHERE id=?", hash, displayName, id); err != nil {
+		if _, err = tx.Exec("UPDATE users SET password_hash=?,display_name=?,role='admin',active=1 WHERE id=?", hash, displayName, id); err != nil {
 			return nil, 500, errors.New("Não foi possível promover o administrador master")
 		}
 	} else if errors.Is(err, sql.ErrNoRows) {
-		res, err := a.db.Exec("INSERT INTO users(username,password_hash,display_name,role,active) VALUES(?,?,?,'admin',1)", username, hash, displayName)
+		res, err := tx.Exec("INSERT INTO users(username,password_hash,display_name,role,active) VALUES(?,?,?,'admin',1)", username, hash, displayName)
 		if err != nil {
 			return nil, 500, errors.New("Não foi possível criar o administrador master")
 		}
@@ -1295,7 +1415,9 @@ func (a *App) createOrPromoteMaster(code, username, displayName, password string
 	} else {
 		return nil, 500, errors.New("Não foi possível localizar o usuário")
 	}
-	_ = a.setSetting(usedKey, time.Now().Format(time.RFC3339))
+	if err := tx.Commit(); err != nil {
+		return nil, 500, errors.New("Não foi possível confirmar o administrador master")
+	}
 	a.writeAudit(id, "master_created_via_support_code", "user", strconv.FormatInt(id, 10),
 		"Administrador master criado/promovido com código de suporte assinado")
 	return &authUser{ID: id, Username: username, DisplayName: displayName, Role: "admin", Active: true, CompanyID: 0, GlobalAdmin: true}, 200, nil

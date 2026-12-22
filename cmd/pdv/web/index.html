@@ -521,7 +521,7 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
 <button class="pos-add-button">＋ Adicionar item</button>
 </form>
 <button type="button" id="openPayment" class="pos-finish-button">FINALIZAR VENDA <kbd>F7</kbd></button>
-<div class="pos-entry-tools"><button type="button" id="clearCart" class="pos-clear-button">Limpar venda</button><span>F1 cliente · F3 código · F5 cancelar item · S+A+Enter sair</span></div>
+<div class="pos-entry-tools"><button type="button" id="clearCart" class="pos-clear-button">Limpar venda</button><span>F1 cadastrar cliente · F3 código · F5 cancelar item · S+A+Enter sair</span></div>
 <p id="saleMessage" role="status"></p>
 </div>
 </div>
@@ -572,7 +572,7 @@ th{background:#f7f5f0!important;color:#788393!important}td{color:#34465c!importa
 </div>
 
 <div id="customerPicker" class="customer-picker" hidden><div class="customer-picker-box"><div class="panel-heading"><div><h3 id="customerPickerTitle">Selecionar cliente</h3><p>Pesquise por nome, CPF/CNPJ ou telefone.</p></div><button type="button" id="closeCustomerPicker" class="secondary">×</button></div><input id="customerSearch" placeholder="Digite para pesquisar…"><div id="customerPickerResults"></div></div></div>
-<div id="newSaleCustomerModal" class="customer-picker" hidden><div class="customer-picker-box"><div class="panel-heading"><div><h3 id="newSaleCustomerTitle">Novo cliente</h3><p>Cadastre sem sair da venda atual.</p></div><button type="button" id="closeNewSaleCustomer" class="secondary">×</button></div>
+<div id="newSaleCustomerModal" class="customer-picker" hidden><div class="customer-picker-box"><div class="panel-heading"><div><h3 id="newSaleCustomerTitle">Novo cliente</h3><p>Digite o nome e aperte Enter para salvar. Os demais campos são opcionais (Tab).</p></div><button type="button" id="closeNewSaleCustomer" class="secondary">×</button></div>
 <form id="newSaleCustomerForm"><label class="field-label">Nome completo / Razão social<input name="name" required></label><label class="field-label">CPF / CNPJ<input name="document"></label><label class="field-label">Telefone<input name="phone"></label><label class="field-label">E-mail<input name="email" type="email" placeholder="cliente@exemplo.com"></label><label class="field-label">Endereço<input name="address" placeholder="Endereço completo"></label><p id="newSaleCustomerMessage" role="status"></p><div class="pos-action-row"><button type="button" id="cancelNewSaleCustomer" class="secondary">Cancelar</button><button id="saveNewSaleCustomer">Salvar e selecionar</button></div></form></div></div>
 <style>
 #view-sale .pos-classic{grid-template-columns:minmax(340px,430px) minmax(0,1fr);gap:16px;align-items:stretch}
@@ -3305,29 +3305,19 @@ body.r4-license-banner-on #appShell:not(.pos-only) #mainContent{padding-bottom:1
     var picker=pickerEl();
     if(picker&&!picker.hidden){
       if(e.key==='Escape'){
-        e.preventDefault();e.stopPropagation();
+        e.preventDefault();e.stopPropagation();e.__mkModalHandled=true;
         picker.hidden=true;notifyCustomerChanged();setTimeout(refocusAfterPicker,30);
-      }else if(e.key==='Enter'){
-        e.preventDefault();e.stopPropagation();
-        var btn=e.target.closest?e.target.closest('#customerPickerResults button'):null;
-        if(!btn)btn=picker.querySelector('#customerPickerResults button');
-        if(btn)btn.click();
       }
+      /* Enter no seletor: camada de teclado escolhe o destacado. */
       return;
     }
     var nc=newCustomerEl();
     if(nc&&!nc.hidden&&paymentOpen()){
       if(e.key==='Escape'){
-        e.preventDefault();e.stopPropagation();
+        e.preventDefault();e.stopPropagation();e.__mkModalHandled=true;
         nc.hidden=true;setTimeout(refocusAfterPicker,30);
-      }else if(e.key==='Enter'&&nc.contains(e.target)){
-        var tag=(e.target.tagName||'').toLowerCase();
-        if(tag==='input'){
-          e.preventDefault();e.stopPropagation();
-          var form=document.getElementById('newSaleCustomerForm');
-          if(form&&form.requestSubmit)form.requestSubmit();
-        }
       }
+      /* Enter no cadastro: camada final salva direto (nome + Enter). */
     }
   },true);
 })();
@@ -3480,18 +3470,17 @@ body.r4-license-banner-on #appShell:not(.pos-only) #mainContent{padding-bottom:1
         if(btn)btn.click();
         return;
       }
-      if(e.key==='Tab'){trapTab(e,p);return}
+      if(e.key==='Tab')return; /* Tab: camada final */
       return;
     }
-    if(visible(nc)){if(e.key==='Tab')trapTab(e,nc);return}
+    if(visible(nc))return; /* cadastro: camada final */
     if(e.key==='F1'){
       e.preventDefault();e.stopPropagation();
-      var open=document.getElementById('openSaleCustomer');
-      if(open)open.click();
+      if(typeof openNewSaleCustomer==='function')openNewSaleCustomer();
       return;
     }
     if(!visible(pay))return;
-    if(e.key==='Tab'){trapTab(e,pay);return}
+    if(e.key==='Tab')return; /* Tab: camada final */
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
       var tag=(e.target.tagName||'').toLowerCase();
       if(tag==='input'||tag==='select'||tag==='textarea')return;
@@ -3593,4 +3582,256 @@ document.addEventListener('keydown',function(e){
   var f=document.getElementById('finishSale');
   if(f&&!f.disabled)f.click();
 },true);
+</script>
+
+<script>
+/* Modal prende o teclado (dan, 2026-12-22): com modal aberto, Enter/Tab/Esc/
+   atalhos NÃO movem nada atrás da tela. F1 abre o cadastro de cliente:
+   digitar o nome e Enter já salva (demais campos opcionais, via Tab/mouse;
+   Enter neles também salva). Vale pra todos os modais:
+   cadastro/seletor de cliente, pagamento, venda finalizada, sangria/reforço,
+   suporte, caixinha de aviso, licença e diálogo nativo. */
+(function(){
+  function byId(id){return document.getElementById(id)}
+  function shown(el){return el&&!el.hidden&&el.getClientRects().length>0}
+  function topModal(){
+    var mk=document.querySelector('.mk-dialog-backdrop');
+    if(mk)return{el:mk,kind:'mk'};
+    var dlg=document.querySelector('dialog[open]');
+    if(dlg)return{el:dlg,kind:'native'};
+    var lic=byId('licenseOverlay');
+    if(lic&&lic.classList.contains('open'))return{el:lic,kind:'license'};
+    var mov=byId('r3MovementModal');if(shown(mov))return{el:mov,kind:'form'};
+    var sup=byId('r3SupportModal');if(shown(sup))return{el:sup,kind:'form'};
+    var nc=byId('newSaleCustomerModal');if(shown(nc))return{el:nc,kind:'form'};
+    var picker=byId('customerPicker');if(shown(picker))return{el:picker,kind:'picker'};
+    var done=byId('saleDoneModal');if(shown(done))return{el:done,kind:'done'};
+    var pay=byId('paymentModal');if(shown(pay))return{el:pay,kind:'payment'};
+    return null;
+  }
+  function focusables(root){
+    return Array.prototype.filter.call(
+      root.querySelectorAll('button,input,select,textarea,summary,[tabindex]'),
+      function(el){
+        return !el.disabled&&el.type!=='hidden'&&el.tabIndex>=0&&
+          el.getClientRects().length>0&&
+          getComputedStyle(el).visibility!=='hidden';
+      });
+  }
+  function firstFocus(m){
+    var pref={
+      form:'form input:not([type="hidden"]),form select,form textarea',
+      picker:'#customerSearch',
+      payment:'.payment-option.selected,.payment-option',
+      done:'#saleDonePrint',
+      mk:'.mk-dialog-input,.mk-dialog-btn-ok',
+      license:'#licenseKeyInput,#licenseActivateBtn',
+      native:'input,button[type="submit"]'
+    }[m.kind];
+    var el=pref?m.el.querySelector(pref):null;
+    if(el&&!el.disabled&&el.getClientRects().length)return el;
+    var items=focusables(m.el);
+    return items[0]||null;
+  }
+  function focusInside(m){
+    var el=firstFocus(m);
+    if(el){el.focus();if(el.select&&el.tagName==='INPUT')try{el.select()}catch(_){}}
+    return el;
+  }
+  function swallow(e){e.preventDefault();e.stopPropagation()}
+  function isField(el){
+    if(!el||!el.tagName)return false;
+    var t=el.tagName.toLowerCase();
+    return t==='input'||t==='select'||t==='textarea';
+  }
+  function returnFocusAfterCustomer(){
+    var pay=byId('paymentModal');
+    if(shown(pay)){
+      var sel=byId('payment');
+      if(sel&&sel.value==='fiado'){var d=byId('r3FiadoDueDate');if(d){d.focus();return}}
+      var f=byId('finishSale');if(f&&!f.disabled){f.focus();return}
+      focusInside({el:pay,kind:'payment'});return;
+    }
+    var sale=byId('view-sale');
+    if(sale&&!sale.hidden){var code=byId('scanCode');if(code){code.focus();return}}
+  }
+  function closeTop(m){
+    if(m.kind==='form'){
+      m.el.hidden=true;
+      if(m.el.id==='newSaleCustomerModal')returnFocusAfterCustomer();
+      else if(m.el.id==='r3MovementModal'){var b=byId('r3SangriaBtn');if(b)b.focus()}
+      else if(m.el.id==='r3SupportModal'){
+        var link=document.querySelector('.r3-support-link');if(link)link.focus();
+      }
+      return true;
+    }
+    if(m.kind==='picker'){
+      m.el.hidden=true;
+      var s=byId('saleCustomer');
+      if(s)s.dispatchEvent(new Event('change',{bubbles:true}));
+      returnFocusAfterCustomer();
+      return true;
+    }
+    if(m.kind==='payment'){
+      m.el.hidden=true;
+      var code=byId('scanCode');if(code)code.focus();
+      return true;
+    }
+    if(m.kind==='done'){
+      m.el.hidden=true;
+      var c=byId('scanCode');if(c)c.focus();
+      return true;
+    }
+    return false; /* mk/native/license: quem fecha é a camada deles */
+  }
+  function enterInForm(e,m){
+    var form=m.el.querySelector('form');
+    if(!form)return;
+    var target=e.target;
+    if(isField(target)&&form.contains(target)){
+      swallow(e);
+      if(m.el.id==='newSaleCustomerModal'){
+        /* F1: nome + Enter salva direto; Enter em qualquer campo salva.
+           Nome vazio fica no nome e avisa, sem fechar nem mexer atrás. */
+        var nameEl=form.elements.name;
+        var saveBtn=byId('saveNewSaleCustomer');
+        if(saveBtn&&saveBtn.disabled)return; /* já salvando */
+        if(!nameEl||!String(nameEl.value||'').trim()){
+          var msg=byId('newSaleCustomerMessage');
+          if(msg)msg.textContent='Digite o nome do cliente para salvar.';
+          if(nameEl){nameEl.focus();try{nameEl.select()}catch(_){}}
+          return;
+        }
+        var msg2=byId('newSaleCustomerMessage');
+        if(msg2)msg2.textContent='';
+        if(form.checkValidity&&!form.checkValidity()){
+          if(form.reportValidity)form.reportValidity();
+          return;
+        }
+        if(form.requestSubmit)form.requestSubmit();
+        else if(saveBtn)saveBtn.click();
+        return;
+      }
+      if(target.checkValidity&&!target.checkValidity()){
+        if(target.reportValidity)target.reportValidity();
+        target.focus();return;
+      }
+      var fields=Array.prototype.filter.call(
+        form.querySelectorAll('input,select,textarea'),
+        function(el){return !el.disabled&&el.type!=='hidden'&&el.getClientRects().length>0});
+      var i=fields.indexOf(target);
+      if(i>=0&&i<fields.length-1){
+        var next=fields[i+1];next.focus();
+        if(next.select&&next.tagName==='INPUT')try{next.select()}catch(_){}
+      }else if(form.requestSubmit){
+        form.requestSubmit();
+      }
+      return;
+    }
+    if(target&&target.tagName==='BUTTON'&&m.el.contains(target)){
+      swallow(e);target.click();return;
+    }
+    swallow(e);focusInside(m);
+  }
+
+  window.addEventListener('keydown',function(e){
+    if(e.__mkModalHandled)return; /* camada de cima já tratou este Esc */
+    var m=topModal();
+    if(!m)return;
+    var inside=m.el.contains(e.target);
+    /* F1 dentro do seletor/pagamento abre o cadastro por cima */
+    if(e.key==='F1'&&(m.kind==='picker'||m.kind==='payment')&&
+       !e.ctrlKey&&!e.altKey&&!e.metaKey){
+      swallow(e);
+      if(m.kind==='picker')m.el.hidden=true;
+      if(typeof openNewSaleCustomer==='function')openNewSaleCustomer();
+      return;
+    }
+    /* Atalho de função nunca atravessa modal (F2 no pagamento é do desconto) */
+    if(/^F\d{1,2}$/.test(e.key)){
+      if(m.kind==='payment'&&e.key==='F2'&&inside)return;
+      swallow(e);
+      if(!inside)focusInside(m);
+      return;
+    }
+    if(e.key==='Tab'){
+      swallow(e);
+      var items=focusables(m.el);
+      if(!items.length)return;
+      var i=items.indexOf(document.activeElement);
+      if(i<0){focusInside(m);return}
+      var next=e.shiftKey?items[(i-1+items.length)%items.length]
+                         :items[(i+1)%items.length];
+      next.focus();
+      if(next.select&&next.tagName==='INPUT')try{next.select()}catch(_){}
+      return;
+    }
+    if(e.key==='Escape'){
+      if(m.kind==='mk'||m.kind==='native'||m.kind==='license')return;
+      swallow(e);closeTop(m);return;
+    }
+    if(!inside){
+      /* Tecla com foco atrás do modal: não move nada lá, volta pro modal */
+      swallow(e);focusInside(m);return;
+    }
+    if(e.key==='Enter'){
+      if(m.kind==='form'){enterInForm(e,m);return}
+      if(m.kind==='picker')return; /* camada do seletor escolhe o destacado */
+      if(m.kind==='payment'||m.kind==='done')return; /* confirma/imprime: camada deles */
+      if(m.kind==='mk'||m.kind==='native')return;
+      if(m.kind==='license'){
+        var btn=e.target&&e.target.tagName==='BUTTON';
+        if(!btn){swallow(e);var act=byId('licenseActivateBtn');if(act)act.focus()}
+        return;
+      }
+      swallow(e);return;
+    }
+    /* Setas/página fora de campo não rolam nem navegam a tela de trás */
+    if(/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End)$/.test(e.key)&&
+       !isField(e.target)){
+      if(m.kind==='picker'||m.kind==='payment')return; /* setas deles já tratadas */
+      swallow(e);return;
+    }
+    /* Letra/número com foco em botão não dispara atalho atrás
+       (ex.: tecla 6 do fiado com cadastro aberto sobre o pagamento) */
+    if(e.key&&e.key.length===1&&e.key!==' '&&!isField(e.target)&&
+       !e.ctrlKey&&!e.altKey&&!e.metaKey){
+      if(m.kind==='payment')return; /* 1–6 escolhem a forma de pagamento */
+      if(m.kind==='picker')return; /* digitar pesquisa (foco no campo) */
+      swallow(e);return;
+    }
+  },true);
+
+  /* Foco que tentar sair do modal volta pra dentro */
+  window.addEventListener('focusin',function(e){
+    var m=topModal();
+    if(!m||m.el.contains(e.target))return;
+    setTimeout(function(){
+      var now=topModal();
+      if(now&&!now.el.contains(document.activeElement))focusInside(now);
+    },0);
+  },true);
+
+  /* Clique atrás do modal não clica nem tira o foco dele */
+  window.addEventListener('mousedown',function(e){
+    var m=topModal();
+    if(!m||m.el.contains(e.target))return;
+    swallow(e);focusInside(m);
+  },true);
+
+  /* Ao fechar o cadastro (salvar/cancelar), foco volta pra venda/pagamento */
+  var nc=byId('newSaleCustomerModal');
+  if(nc){
+    var box=nc.querySelector('.customer-picker-box');
+    if(box){box.setAttribute('role','dialog');box.setAttribute('aria-modal','true')}
+    new MutationObserver(function(){
+      if(nc.hidden)setTimeout(returnFocusAfterCustomer,30);
+    }).observe(nc,{attributes:true,attributeFilter:['hidden']});
+  }
+  var picker=byId('customerPicker');
+  if(picker){
+    var pbox=picker.querySelector('.customer-picker-box');
+    if(pbox){pbox.setAttribute('role','dialog');pbox.setAttribute('aria-modal','true')}
+  }
+})();
 </script>

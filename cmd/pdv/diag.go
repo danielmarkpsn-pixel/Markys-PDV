@@ -3,12 +3,14 @@ package main
 import (
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Log de diagnóstico em arquivo: se o sistema fechar sozinho no PC do
@@ -44,13 +46,60 @@ func setupDiagLog(dir, modo string) {
 // clientLog recebe erros e passos da tela (JS) e grava no diagnóstico.
 // Assim, se a janela fechar ao escolher um arquivo, o log mostra o
 // último passo que a tela conseguiu registrar.
+// clientLog é aceito sem login (registra o último passo da tela mesmo com
+// teste vencido), então tem teto por origem: sem limite, qualquer aparelho
+// da rede enchia o disco e forjava linhas do diagnóstico.
+var clientLogHits = struct {
+	sync.Mutex
+	items map[string][]time.Time
+}{items: map[string][]time.Time{}}
+
+const clientLogMaxPerMinute = 60
+
+func clientLogAllowed(r *http.Request) bool {
+	ip := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	}
+	now := time.Now()
+	clientLogHits.Lock()
+	defer clientLogHits.Unlock()
+	hits := clientLogHits.items[ip][:0]
+	for _, at := range clientLogHits.items[ip] {
+		if now.Sub(at) < time.Minute {
+			hits = append(hits, at)
+		}
+	}
+	if len(hits) >= clientLogMaxPerMinute {
+		clientLogHits.items[ip] = hits
+		return false
+	}
+	clientLogHits.items[ip] = append(hits, now)
+	if len(clientLogHits.items) > 4096 {
+		for k, v := range clientLogHits.items {
+			if len(v) == 0 || now.Sub(v[len(v)-1]) >= time.Minute {
+				delete(clientLogHits.items, k)
+			}
+		}
+	}
+	return true
+}
+
 func clientLog(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Método não permitido.", http.StatusMethodNotAllowed)
 		return
 	}
+	if !clientLogAllowed(r) {
+		http.Error(w, "Muitos registros de diagnóstico. Aguarde um minuto.", http.StatusTooManyRequests)
+		return
+	}
 	raw, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-	msg := strings.TrimSpace(string(raw))
+	// Uma linha só, curta: sem forjar entradas do log com quebras.
+	msg := strings.Join(strings.Fields(string(raw)), " ")
+	if len(msg) > 500 {
+		msg = msg[:500]
+	}
 	if msg != "" {
 		log.Printf("[tela] %s", msg)
 	}

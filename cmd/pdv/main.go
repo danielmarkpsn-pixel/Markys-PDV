@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -56,11 +57,17 @@ type PaymentRequest struct {
 	Amount int64  `json:"amount_cents"`
 }
 type SaleRequest struct {
-	Items      []SaleItemRequest `json:"items"`
-	CustomerID int64             `json:"customer_id"`
-	CreditDueDate string         `json:"credit_due_date"`
-	Payments   []PaymentRequest  `json:"payments"`
-	Discount   int64             `json:"discount_cents"`
+	Items         []SaleItemRequest `json:"items"`
+	CustomerID    int64             `json:"customer_id"`
+	CreditDueDate string            `json:"credit_due_date"`
+	Payments      []PaymentRequest  `json:"payments"`
+	Discount      int64             `json:"discount_cents"`
+	// IdempotencyKey: chave única por finalização (ver idempotency.go).
+	// Opcional; também aceita pelo header Idempotency-Key.
+	IdempotencyKey string `json:"idempotency_key"`
+	// Credencial de gerente quando operador (não gerente) dá desconto.
+	ManagerUsername string `json:"manager_username"`
+	ManagerPassword string `json:"manager_password"`
 }
 type saleLine struct {
 	Product   Product
@@ -71,7 +78,13 @@ type saleLine struct {
 func main() {
 	if runtime.GOOS == "windows" && os.Getenv("PDV_INTERNAL_SERVER") != "1" {
 		if err := runDesktop(); err != nil {
-			log.Fatal(err)
+			// Sem console no Windows, log.Fatal sumiria: registra no
+			// diagnóstico e mostra caixa de mensagem (desktop_windows.go).
+			log.Printf("janela não abriu: %v", err)
+			showFatalMessageBox("MARKYS PDV não abriu",
+				"O MARKYS PDV não conseguiu abrir.\n\n"+err.Error()+
+					"\n\nSe continuar, fale com o suporte no WhatsApp "+supportWhatsApp+".")
+			os.Exit(1)
 		}
 		return
 	}
@@ -82,47 +95,82 @@ func runServer() {
 	dbPath := env("PDV_DB", defaultDatabasePath())
 	setupDiagLog(filepath.Dir(dbPath), "servidor")
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0750); err != nil {
-		log.Fatal(err)
+		log.Printf("pasta de dados inacessível (%s): %v", filepath.Dir(dbPath), err)
+		fatalStartup("Não foi possível acessar a pasta de dados do MARKYS PDV (%s). "+
+			"Confira se o programa tem permissão nessa pasta e tente de novo. Se continuar, fale com o suporte no WhatsApp %s.",
+			filepath.Dir(dbPath), supportWhatsApp)
+	}
+	// Porta primeiro: se outro programa (ou outro PDV) já usa a porta, o
+	// cliente recebe a explicação sem o banco ser tocado por uma segunda
+	// instância.
+	addr := env("PDV_ADDR", "0.0.0.0:2222")
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Printf("não foi possível escutar em %s: %v", addr, err)
+		fatalStartup("%s", listenMessage(addr, err))
+	}
+	defer ln.Close()
+	// Integridade antes de qualquer escrita: abrir/migrar por cima de banco
+	// corrompido piora o dano e escondia o problema (auditoria item 14).
+	if corrupt, detail, inspectErr := inspectDatabase(dbPath); inspectErr != nil {
+		log.Printf("não foi possível conferir o banco %s: %v", dbPath, inspectErr)
+		fatalStartup("Não foi possível abrir o banco de dados do MARKYS PDV (%v). "+
+			"Se o sistema já estiver aberto em outro lugar, feche e tente de novo. Se continuar, fale com o suporte no WhatsApp %s.",
+			inspectErr, supportWhatsApp)
+	} else if corrupt {
+		allowRestore := os.Getenv("PDV_RECUPERAR_BACKUP") == "1"
+		if recovered, message := handleCorruptDatabase(dbPath, detail, allowRestore, time.Now()); !recovered {
+			fatalStartup("%s", message)
+		}
 	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("sql.Open falhou: %v", err)
+		fatalStartup("Não foi possível abrir o banco de dados do MARKYS PDV. Fale com o suporte no WhatsApp %s.", supportWhatsApp)
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+	// Daqui em diante o banco passou no integrity_check; falha é de
+	// preparação/migração, com detalhe técnico no diagnostico.log.
+	prepareFail := func(step string, err error) {
+		log.Printf("preparação do banco falhou em %s: %v", step, err)
+		fatalStartup("O MARKYS PDV não conseguiu preparar o banco de dados (%s). "+
+			"Seus dados não foram apagados. Fale com o suporte no WhatsApp %s e, se pedirem, envie o arquivo diagnostico.log da pasta de dados.",
+			step, supportWhatsApp)
+	}
 	if _, err = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;`); err != nil {
-		log.Fatal(err)
+		prepareFail("configuração inicial", err)
 	}
 	schema, err := assets.ReadFile("web/schema.sql")
 	if err != nil {
-		log.Fatal(err)
+		prepareFail("leitura da estrutura", err)
 	}
 	if _, err = db.Exec(string(schema)); err != nil {
-		log.Fatal(err)
+		prepareFail("estrutura das tabelas", err)
 	}
 	if err = migrateProductColumns(db); err != nil {
-		log.Fatal(err)
+		prepareFail("atualização de produtos", err)
 	}
 	if err = migrateSaleCustomerColumn(db); err != nil {
-		log.Fatal(err)
+		prepareFail("atualização de vendas", err)
 	}
 	if err = migrateCashTerminals(db); err != nil {
-		log.Fatal(err)
+		prepareFail("atualização de caixas", err)
 	}
 	if err = ensureRodada3Tables(db); err != nil {
-		log.Fatal(err)
+		prepareFail("recursos adicionais", err)
 	}
 	if err = initCompanies(db); err != nil {
-		log.Fatal(err)
+		prepareFail("empresas", err)
 	}
 	if ok, err := checkMachineRegistration(db, machineFingerprint()); err != nil {
-		log.Fatal(err)
+		prepareFail("registro da máquina", err)
 	} else if !ok {
 		log.Printf("AVISO: esta instalação está registrada em outra máquina; o acesso fica bloqueado até o administrador master liberar em /api/admin/machine/release")
 	}
 	webRoot, err := fs.Sub(assets, "web")
 	if err != nil {
-		log.Fatal(err)
+		prepareFail("telas do sistema", err)
 	}
 	a := &App{db: db, dbPath: dbPath, masterDB: db}
 	mux := http.NewServeMux()
@@ -147,10 +195,13 @@ func runServer() {
 	mux.HandleFunc("/api/license/activate", a.licenseActivate)
 	mux.HandleFunc("/mobile", mobilePage)
 	mux.Handle("/", http.FileServer(http.FS(webRoot)))
-	srv := &http.Server{Addr: env("PDV_ADDR", "0.0.0.0:2222"), Handler: headers(a.rootHandler(mux)), ReadHeaderTimeout: 5 * time.Second}
-	startLocalDiscovery(2222)
+	srv := &http.Server{Addr: addr, Handler: headers(a.rootHandler(mux)), ReadHeaderTimeout: 5 * time.Second}
+	startLocalDiscovery(portFromAddr(addr, 2222))
 	log.Printf("MARKYS PDV listening on %s", srv.Addr)
-	log.Fatal(srv.ListenAndServe())
+	if err := srv.Serve(ln); err != nil {
+		log.Printf("servidor encerrou com erro: %v", err)
+		fatalStartup("O servidor do MARKYS PDV encerrou inesperadamente (%v). Abra o programa de novo; se repetir, fale com o suporte no WhatsApp %s.", err, supportWhatsApp)
+	}
 }
 
 func (a *App) customers(w http.ResponseWriter, r *http.Request) {
@@ -791,7 +842,8 @@ func (a *App) cancelSale(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	var number, status string
-	err = tx.QueryRow("SELECT sale_number, status FROM sales WHERE id=?", id).Scan(&number, &status)
+	var cashSessionID sql.NullInt64
+	err = tx.QueryRow("SELECT sale_number, status, cash_session_id FROM sales WHERE id=?", id).Scan(&number, &status, &cashSessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "Venda não encontrada", 404)
 		return
@@ -803,6 +855,32 @@ func (a *App) cancelSale(w http.ResponseWriter, r *http.Request) {
 	if status != "completed" {
 		http.Error(w, "Somente vendas concluídas podem ser canceladas", 409)
 		return
+	}
+	// Caixa já fechado: cancelar reescreveria o fechamento conferido.
+	if cashSessionID.Valid {
+		var sessionStatus string
+		if err := tx.QueryRow("SELECT status FROM cash_sessions WHERE id=?", cashSessionID.Int64).Scan(&sessionStatus); err == nil && sessionStatus != "open" {
+			http.Error(w, "O caixa desta venda já foi fechado; o cancelamento não pode alterar o fechamento. Registre o estorno no caixa atual.", 409)
+			return
+		}
+	}
+	// Fiado já recebido (total ou parcial) não estorna em silêncio:
+	// apagar a dívida criaria saldo a favor sem dinheiro voltar.
+	var creditTable int
+	_ = tx.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='credit_accounts'").Scan(&creditTable)
+	if creditTable > 0 {
+		var debtThis, otherDebt, paidTotal int64
+		var customerID sql.NullInt64
+		_ = tx.QueryRow("SELECT customer_id FROM sales WHERE id=?", id).Scan(&customerID)
+		_ = tx.QueryRow("SELECT COALESCE(SUM(amount_cents),0) FROM credit_accounts WHERE sale_id=?", id).Scan(&debtThis)
+		if debtThis > 0 && customerID.Valid {
+			_ = tx.QueryRow("SELECT COALESCE(SUM(amount_cents),0) FROM credit_accounts WHERE customer_id=? AND (sale_id IS NULL OR sale_id<>?)", customerID.Int64, id).Scan(&otherDebt)
+			_ = tx.QueryRow("SELECT COALESCE(SUM(amount_cents),0) FROM credit_payments WHERE customer_id=?", customerID.Int64).Scan(&paidTotal)
+			if paidTotal > otherDebt {
+				http.Error(w, "Parte do fiado desta venda já foi recebida; estorne o recebimento antes de cancelar a venda.", 409)
+				return
+			}
+		}
 	}
 	rows, err := tx.Query("SELECT product_id, quantity FROM sale_items WHERE sale_id=? ORDER BY id", id)
 	if err != nil {
@@ -853,7 +931,14 @@ func (a *App) cancelSale(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec("INSERT INTO audit_log(user_id,action,entity_type,entity_id,details) VALUES(?,'sale_cancelled','sale',?,?)", nullableUserID(userID), strconv.FormatInt(id, 10), "Venda "+number+" cancelada e estoque estornado"); err != nil {
+	// Estorna a dívida do fiado desta venda junto com o estoque.
+	if creditTable > 0 {
+		if _, err = tx.Exec("DELETE FROM credit_accounts WHERE sale_id=?", id); err != nil {
+			http.Error(w, "Não foi possível estornar o fiado da venda", 500)
+			return
+		}
+	}
+	if _, err = tx.Exec("INSERT INTO audit_log(user_id,action,entity_type,entity_id,details) VALUES(?,'sale_cancelled','sale',?,?)", nullableUserID(userID), strconv.FormatInt(id, 10), "Venda "+number+" cancelada, estoque e fiado estornados"); err != nil {
 		http.Error(w, "Não foi possível registrar a auditoria", 500)
 		return
 	}
@@ -910,6 +995,11 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 		}
 		paid += p.Amount
 	}
+	clientIdempotencyKey, keyOK := idempotencyKeyFromRequest(r, req.IdempotencyKey)
+	if !keyOK {
+		http.Error(w, "Chave de idempotência inválida: use 8 a 128 caracteres [A-Za-z0-9._:-], igual no header e no corpo", 400)
+		return
+	}
 
 	// Reject malformed carts and payments before touching terminal or database state.
 	terminalID, _, terminalErr := resolveCashTerminal(a.db, terminalKey(r))
@@ -941,6 +1031,17 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Fiado exige cliente selecionado ou cadastrado", 400)
 		return
 	}
+	// Desconto: operador só com autorização de gerente conferida aqui.
+	if req.Discount > 0 {
+		u := a.currentUser(r)
+		if u == nil || !isManagerRole(u.Role) {
+			if _, ok := a.verifyManagerCredentials(req.ManagerUsername, req.ManagerPassword); !ok {
+				http.Error(w, "Desconto exige autorização de gerente", 403)
+				return
+			}
+			a.writeAudit(userID, "manager_discount_authorized", "sale", "", "Desconto autorizado por gerente")
+		}
+	}
 
 	tx, err := a.db.Begin()
 	if err != nil {
@@ -948,6 +1049,26 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	// Idempotência antes de estoque/caixa: retry da mesma finalização
+	// devolve a venda original, mesmo se o caixa já fechou ou o estoque
+	// acabou depois dela. Sem chave do front, vale a janela curta
+	// anti-duplo-envio (ver idempotency.go).
+	idem := resolveIdempotency(clientIdempotencyKey, "sale", saleIdempotencyHash(req, quantities), userID, terminalKey(r))
+	stored, replay, idemErr := lookupIdempotency(tx, "sale", idem)
+	if errors.Is(idemErr, errIdempotencyConflict) {
+		http.Error(w, "Esta chave de idempotência já foi usada com outros dados de venda", 409)
+		return
+	}
+	if idemErr != nil {
+		http.Error(w, "Não foi possível verificar a idempotência da venda", 500)
+		return
+	}
+	if replay {
+		_ = tx.Rollback()
+		a.writeAudit(userID, "sale_duplicate_replayed", "sale", strconv.FormatInt(stored.entityID, 10), "Envio duplicado da mesma venda reconhecido; nada gravado de novo")
+		replayIdempotency(w, stored)
+		return
+	}
 	lines := make([]saleLine, 0, len(quantities))
 	var subtotal int64
 	for code, qty := range quantities {
@@ -1060,12 +1181,26 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	responseBody, err := json.Marshal(map[string]any{"id": saleID, "sale_number": number, "status": "completed", "subtotal_cents": subtotal, "discount_cents": req.Discount, "total_cents": total})
+	if err != nil {
+		http.Error(w, "Could not create sale", 500)
+		return
+	}
+	// A chave grava na mesma transação da venda: ou os dois existem, ou nenhum.
+	if err = storeIdempotency(tx, "sale", idem, userID, 201, responseBody, saleID); err != nil {
+		_ = tx.Rollback()
+		if isIdempotencyUniqueViolation(err) && a.replayAfterUniqueViolation(w, "sale", idem) {
+			return
+		}
+		http.Error(w, "Could not create sale", 500)
+		return
+	}
 	if err = tx.Commit(); err != nil {
 		http.Error(w, "Sale could not be committed", 500)
 		return
 	}
 	a.writeAudit(userID, "sale_completed", "sale", strconv.FormatInt(saleID, 10), fmt.Sprintf("Venda %s concluída; total %d centavos", number, total))
-	jsonOut(w, 201, map[string]any{"id": saleID, "sale_number": number, "status": "completed", "subtotal_cents": subtotal, "discount_cents": req.Discount, "total_cents": total})
+	writeJSONBody(w, 201, responseBody)
 }
 
 func defaultDatabasePath() string {

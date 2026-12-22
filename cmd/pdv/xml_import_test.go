@@ -165,3 +165,77 @@ const planilhaEletronica = `<?xml version="1.0"?><?mso-application progid="Excel
 <Row><Cell><Data ss:Type="String">Código interno / SKU</Data></Cell><Cell><Data ss:Type="String">Nome do produto</Data></Cell><Cell><Data ss:Type="String">Categoria</Data></Cell><Cell><Data ss:Type="String">Unidade de venda</Data></Cell><Cell><Data ss:Type="String">Preço de venda (R$)</Data></Cell><Cell><Data ss:Type="String">Quantidade inicial</Data></Cell></Row>
 <Row><Cell><Data ss:Type="Number">1</Data></Cell><Cell><Data ss:Type="String">Resistor 10k</Data></Cell><Cell><Data ss:Type="String">Componentes</Data></Cell><Cell><Data ss:Type="String">PCT</Data></Cell><Cell><Data ss:Type="Number">12.9</Data></Cell><Cell><Data ss:Type="Number">40</Data></Cell></Row>
 </Table></Worksheet></Workbook>`
+
+// Banco vazio (0 produtos): importar planilha sem código de barras NÃO pode
+// gerar conflito — item sem barcode tem que consultar pelo código e, não
+// achando nada, entrar como Novo. (Bug: qerr nil pulava a consulta e o item
+// caía como "código já usado por outro produto" sugerindo código-2.)
+func TestXMLImportPreviewBancoVazioSemConflito(t *testing.T) {
+	app := newRodada3TestApp(t)
+	rec := httptest.NewRecorder()
+	app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(planilhaEletronica)))
+	if rec.Code != 200 {
+		t.Fatalf("prévia %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"conflict":true`) || strings.Contains(rec.Body.String(), `"duplicate":true`) || strings.Contains(rec.Body.String(), "suggested_code") {
+		t.Fatalf("banco vazio gerou conflito/duplicado falso: %s", rec.Body.String())
+	}
+}
+
+// Banco vazio + arquivo inteiro (códigos 1..30, sem barcode) e NF-e:
+// nenhum conflito, nenhum duplicado — tudo Novo.
+func TestXMLImportPreviewBancoVazioArquivoInteiroENFe(t *testing.T) {
+	app := newRodada3TestApp(t)
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Produtos"><Table>`)
+	b.WriteString(`<Row><Cell><Data ss:Type="String">Código interno / SKU</Data></Cell><Cell><Data ss:Type="String">Nome do produto</Data></Cell><Cell><Data ss:Type="String">Preço de venda (R$)</Data></Cell><Cell><Data ss:Type="String">Quantidade inicial</Data></Cell></Row>`)
+	for i := 1; i <= 30; i++ {
+		b.WriteString(`<Row><Cell><Data ss:Type="Number">` + itoa(i) + `</Data></Cell><Cell><Data ss:Type="String">Produto ` + itoa(i) + `</Data></Cell><Cell><Data ss:Type="Number">9.9</Data></Cell><Cell><Data ss:Type="Number">5</Data></Cell></Row>`)
+	}
+	b.WriteString(`</Table></Worksheet></Workbook>`)
+	for nome, raw := range map[string]string{"planilha30": b.String(), "nfe": nfeExemplo} {
+		rec := httptest.NewRecorder()
+		app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(raw)))
+		body := rec.Body.String()
+		if rec.Code != 200 || strings.Contains(body, `"conflict":true`) || strings.Contains(body, `"duplicate":true`) || strings.Contains(body, "suggested_code") {
+			t.Fatalf("%s banco vazio com conflito falso %d: %s", nome, rec.Code, body)
+		}
+	}
+}
+
+// Repetido dentro do próprio arquivo: mesmo código+nome = file_duplicate;
+// mesmo código nome diferente = conflito dizendo que é do arquivo.
+func TestXMLImportPreviewRepetidoNoArquivo(t *testing.T) {
+	app := newRodada3TestApp(t)
+	raw := strings.Replace(planilhaEletronica, "</Table>",
+		`<Row><Cell><Data ss:Type="Number">1</Data></Cell><Cell><Data ss:Type="String">Resistor 10k</Data></Cell><Cell><Data ss:Type="String">Componentes</Data></Cell><Cell><Data ss:Type="String">PCT</Data></Cell><Cell><Data ss:Type="Number">12.9</Data></Cell><Cell><Data ss:Type="Number">10</Data></Cell></Row>`+
+			`<Row><Cell><Data ss:Type="Number">1</Data></Cell><Cell><Data ss:Type="String">Capacitor 1000uF</Data></Cell><Cell><Data ss:Type="String">Componentes</Data></Cell><Cell><Data ss:Type="String">UN</Data></Cell><Cell><Data ss:Type="Number">3.5</Data></Cell><Cell><Data ss:Type="Number">10</Data></Cell></Row></Table>`, 1)
+	rec := httptest.NewRecorder()
+	app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(raw)))
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, `"file_duplicate":true`) || !strings.Contains(body, "repetido no próprio arquivo") {
+		t.Fatalf("repetido no arquivo mal tratado %d: %s", rec.Code, body)
+	}
+}
+
+// Produto inativo com mesmo código+nome: duplicado sinalizado inativo
+// (reativa ao importar), nunca conflito fantasma.
+func TestXMLImportPreviewInativo(t *testing.T) {
+	app := newRodada3TestApp(t)
+	if _, err := app.db.Exec("INSERT INTO products(code,name,unit,price_cents,stock,active) VALUES('1','Resistor 10k','PCT',1290,7,0)"); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	app.xmlImportPreview(rec, httptest.NewRequest("POST", "/api/products/import-xml/preview", strings.NewReader(planilhaEletronica)))
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, `"duplicate":true`) || !strings.Contains(body, `"existing_inactive":true`) || strings.Contains(body, `"conflict":true`) {
+		t.Fatalf("inativo mal tratado %d: %s", rec.Code, body)
+	}
+}
+
+func itoa(i int) string {
+	if i < 10 {
+		return string(rune('0' + i))
+	}
+	return string(rune('0'+i/10)) + string(rune('0'+i%10))
+}

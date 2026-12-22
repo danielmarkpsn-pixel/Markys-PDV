@@ -15,26 +15,28 @@ import (
 )
 
 type xmlCatalogItem struct {
-	Code          string  `json:"code"`
-	Name          string  `json:"name"`
-	Unit          string  `json:"unit"`
-	Price         float64 `json:"price"`
-	Cost          float64 `json:"cost"`
-	Barcode       string  `json:"barcode"`
-	Category      string  `json:"category"`
-	NCM           string  `json:"ncm"`
-	CEST          string  `json:"cest"`
-	CFOP          string  `json:"cfop"`
-	TaxOrigin     string  `json:"tax_origin"`
-	ImageURL      string  `json:"image_url"`
-	Quantity      float64 `json:"quantity"`
-	IsNFe         bool    `json:"is_nfe"`
-	Duplicate     bool    `json:"duplicate"`
-	Conflict      bool    `json:"conflict,omitempty"`
-	ConflictName  string  `json:"conflict_name,omitempty"`
-	SuggestedCode string  `json:"suggested_code,omitempty"`
-	ExistingStock float64 `json:"existing_stock,omitempty"`
-	ExistingPrice float64 `json:"existing_price,omitempty"`
+	Code             string  `json:"code"`
+	Name             string  `json:"name"`
+	Unit             string  `json:"unit"`
+	Price            float64 `json:"price"`
+	Cost             float64 `json:"cost"`
+	Barcode          string  `json:"barcode"`
+	Category         string  `json:"category"`
+	NCM              string  `json:"ncm"`
+	CEST             string  `json:"cest"`
+	CFOP             string  `json:"cfop"`
+	TaxOrigin        string  `json:"tax_origin"`
+	ImageURL         string  `json:"image_url"`
+	Quantity         float64 `json:"quantity"`
+	IsNFe            bool    `json:"is_nfe"`
+	Duplicate        bool    `json:"duplicate"`
+	Conflict         bool    `json:"conflict,omitempty"`
+	ConflictName     string  `json:"conflict_name,omitempty"`
+	SuggestedCode    string  `json:"suggested_code,omitempty"`
+	ExistingStock    float64 `json:"existing_stock,omitempty"`
+	ExistingPrice    float64 `json:"existing_price,omitempty"`
+	FileDuplicate    bool    `json:"file_duplicate,omitempty"`
+	ExistingInactive bool    `json:"existing_inactive,omitempty"`
 }
 
 type xmlCatalogNode struct {
@@ -336,44 +338,91 @@ func (a *App) xmlImportPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	usedCodes := map[string]bool{}
+	for _, it := range items {
+		if it.Code != "" {
+			usedCodes[it.Code] = true
+		}
+	}
+	suggest := func(base string) string {
+		if base == "" {
+			base = "XML"
+		}
+		for n := 2; ; n++ {
+			cand := fmt.Sprintf("%s-%d", base, n)
+			var cnt int
+			_ = a.db.QueryRow("SELECT COUNT(*) FROM products WHERE code=?", cand).Scan(&cnt)
+			if cnt == 0 && !usedCodes[cand] {
+				usedCodes[cand] = true
+				return cand
+			}
+		}
+	}
+	seenInFile := map[string]string{} // "code:X"/"barcode:X" -> nome da 1ª ocorrência
 	for i := range items {
+		// Repetido dentro do próprio arquivo: avisa claro, nunca confunde
+		// com produto cadastrado.
+		fileName := ""
+		if items[i].Code != "" {
+			fileName = seenInFile["code:"+items[i].Code]
+		}
+		if fileName == "" && items[i].Barcode != "" {
+			fileName = seenInFile["barcode:"+items[i].Barcode]
+		}
+		if fileName != "" {
+			if namesMatch(fileName, items[i].Name) {
+				items[i].FileDuplicate = true
+				items[i].ConflictName = fileName
+			} else {
+				items[i].Conflict = true
+				items[i].ConflictName = fileName + " (repetido no próprio arquivo)"
+				items[i].SuggestedCode = suggest(items[i].Code)
+			}
+			continue
+		}
+		if items[i].Code != "" {
+			seenInFile["code:"+items[i].Code] = items[i].Name
+		}
+		if items[i].Barcode != "" {
+			seenInFile["barcode:"+items[i].Barcode] = items[i].Name
+		}
+		// Consulta no banco: código de barras, depois código, depois nome
+		// (só quando não há código nem barras). "found" explícito — erro
+		// nil de consulta pulada NÃO é produto existente.
 		var stock float64
 		var priceCents int64
 		var existingName string
-		var qerr error
-		if items[i].Barcode != "" {
-			qerr = a.db.QueryRow("SELECT name,stock,price_cents FROM products WHERE barcode=? AND barcode<>''", items[i].Barcode).Scan(&existingName, &stock, &priceCents)
-		}
-		if qerr != nil && items[i].Code != "" {
-			qerr = a.db.QueryRow("SELECT name,stock,price_cents FROM products WHERE code=?", items[i].Code).Scan(&existingName, &stock, &priceCents)
-		}
-		if qerr != nil && items[i].Barcode == "" && items[i].Code == "" {
-			qerr = a.db.QueryRow("SELECT name,stock,price_cents FROM products WHERE name=? COLLATE NOCASE", items[i].Name).Scan(&existingName, &stock, &priceCents)
-		}
-		if qerr == nil {
-			if namesMatch(existingName, items[i].Name) {
-				items[i].Duplicate = true
-				items[i].ExistingStock = stock
-				items[i].ExistingPrice = float64(priceCents) / 100
-			} else {
-				// Código/barras igual, nome diferente: conflito, nunca duplicado.
-				items[i].Conflict = true
-				items[i].ConflictName = existingName
-				base := items[i].Code
-				if base == "" {
-					base = "XML"
-				}
-				for n := 2; ; n++ {
-					cand := fmt.Sprintf("%s-%d", base, n)
-					var cnt int
-					_ = a.db.QueryRow("SELECT COUNT(*) FROM products WHERE code=?", cand).Scan(&cnt)
-					if cnt == 0 && !usedCodes[cand] {
-						items[i].SuggestedCode = cand
-						usedCodes[cand] = true
-						break
-					}
-				}
+		var active int
+		found := false
+		lookup := func(query, arg string) {
+			if found {
+				return
 			}
+			if err := a.db.QueryRow(query, arg).Scan(&existingName, &stock, &priceCents, &active); err == nil {
+				found = true
+			}
+		}
+		if items[i].Barcode != "" {
+			lookup("SELECT name,stock,price_cents,active FROM products WHERE barcode=? AND barcode<>''", items[i].Barcode)
+		}
+		if items[i].Code != "" {
+			lookup("SELECT name,stock,price_cents,active FROM products WHERE code=?", items[i].Code)
+		}
+		if items[i].Barcode == "" && items[i].Code == "" {
+			lookup("SELECT name,stock,price_cents,active FROM products WHERE name=? COLLATE NOCASE", items[i].Name)
+		}
+		if !found {
+			continue // Novo: banco vazio nunca gera conflito
+		}
+		items[i].ExistingInactive = active == 0
+		if namesMatch(existingName, items[i].Name) {
+			items[i].Duplicate = true
+			items[i].ExistingStock = stock
+			items[i].ExistingPrice = float64(priceCents) / 100
+		} else {
+			// Código/barras igual, nome diferente: conflito, nunca duplicado.
+			items[i].Conflict = true
+			items[i].ConflictName = existingName
+			items[i].SuggestedCode = suggest(items[i].Code)
 		}
 	}
 	jsonOut(w, 200, map[string]any{"source": "XML", "count": len(items), "items": items})
@@ -444,7 +493,7 @@ func (a *App) xmlImportApply(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			// Entrada de mercadoria: soma estoque e atualiza custo, mantém preço de venda.
-			if _, err = tx.Exec("UPDATE products SET stock=stock+?, cost_cents=CASE WHEN ?>0 THEN ? ELSE cost_cents END, updated_at=CURRENT_TIMESTAMP WHERE id=?", p.Quantity, int64(math.Round(p.Cost*100)), int64(math.Round(p.Cost*100)), existingID); err != nil {
+			if _, err = tx.Exec("UPDATE products SET active=1, stock=stock+?, cost_cents=CASE WHEN ?>0 THEN ? ELSE cost_cents END, updated_at=CURRENT_TIMESTAMP WHERE id=?", p.Quantity, int64(math.Round(p.Cost*100)), int64(math.Round(p.Cost*100)), existingID); err != nil {
 				http.Error(w, "Não foi possível atualizar o estoque; a importação foi cancelada.", 500)
 				return
 			}

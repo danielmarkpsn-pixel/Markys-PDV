@@ -126,7 +126,6 @@ $('#confirmBtn').onclick=async function(){var m=$('#payMsg');m.className='msg';
  if(method==='fiado'){customerId=Number($('#fiadoCustomer').value||0);if(!customerId){m.className='msg err';m.textContent='Fiado precisa de cliente cadastrado.';return}}
  this.disabled=true;m.textContent='Registrando venda…';
  try{var sale=await api('/api/sales',{method:'POST',body:{items:cart.map(function(i){return{code:i.code,quantity:i.qty}}),customer_id:customerId,payments:[{method:method,amount_cents:total}],discount_cents:0}});
-  if(method==='fiado')await api('/api/credit',{method:'POST',body:{customer_id:customerId,sale_id:sale.id,amount_cents:total,note:'Fiado pelo celular'}});
   cart=[];render();show('posView');loadCash();var pm=$('#posMsg');pm.className='msg ok';pm.textContent='Venda '+sale.sale_number+' concluída: '+brl(total)+'.';$('#search').focus()}
  catch(e){m.className='msg err';m.textContent=e.message}finally{this.disabled=false}};
 var stream=null;

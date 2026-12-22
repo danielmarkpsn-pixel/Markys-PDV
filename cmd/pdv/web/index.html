@@ -2291,20 +2291,25 @@ function drawQr(canvas,text){
 }
 
 /* ---------- 1. Busca por nome no campo de código ---------- */
-function addProductToCart(p){
-  var qtyInput=$('#addItem [name="qty"]');
-  var qty=Number(qtyInput&&qtyInput.value)||1;
-  if(!isFinite(qty)||qty<=0)qty=1;
-  try{
-    var existing=cart.find(function(x){return Number(x.id)===Number(p.id)});
-    if(existing)existing.qty+=qty;
-    else cart.push({id:p.id,code:p.code,name:p.name,price_cents:p.price_cents,stock:p.stock,qty:qty});
-    renderCart();
-  }catch(e){return false}
-  var form=$('#addItem');if(form){form.reset();if(form.elements.qty)form.elements.qty.value='1'}
-  try{resetPosEntry()}catch(e){}
+function selectProductFromSearch(p){
+  /* Enter/clique na busca SÓ escolhe: preenche código/nome/preço e foca a
+     quantidade. Quem lança na lista é o Enter na quantidade (submit do
+     formulário) ou o botão Adicionar item. */
+  var input=$('#scanCode');if(!input||!p)return false;
+  input.value=p.code;
+  try{if(Array.isArray(products)&&!products.some(function(x){return Number(x.id)===Number(p.id)}))products.push(Object.assign({active:true},p))}catch(e){}
+  try{updateSalePreview(p.code)}catch(e){}
+  /* produto da busca pode não estar no catálogo carregado: garante nome/preço */
+  var name=$('#saleProductName');
+  if(name&&name.textContent!==p.name){
+    name.textContent=p.name;
+    var codeEl=$('#saleProductCode');if(codeEl)codeEl.textContent='SKU '+p.code+(p.barcode?' · EAN '+p.barcode:'');
+    var price=$('#saleProductPrice');if(price)price.textContent=brlR(p.price_cents);
+    var stock=$('#saleProductStock');if(stock)stock.textContent='Estoque: '+Number(p.stock||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
+  }
   var msg=$('#saleMessage');if(msg)msg.textContent='';
-  var code=$('#scanCode');if(code)code.focus();
+  var qty=$('#addItem [name="qty"]');
+  if(qty){if(!qty.value||Number(qty.value)<=0)qty.value='1';qty.focus();qty.select()}
   return true;
 }
 (function setupNameSearch(){
@@ -2323,7 +2328,7 @@ function addProductToCart(p){
   }
   function render(){
     if(!results.length){hide();return}
-    drop.innerHTML='<div class="r3-search-head">Produtos encontrados · ↑ ↓ e Enter para adicionar</div>'+
+    drop.innerHTML='<div class="r3-search-head">Produtos encontrados · ↑ ↓ e Enter para escolher</div>'+
       results.map(function(p,i){
         return '<button type="button" class="r3-search-item'+(i===active?' r3-active':'')+'" data-r3-search="'+i+'" role="option">'+
           '<span class="r3-si-name"><strong>'+escR(p.name)+'</strong><small>código '+escR(p.code)+'</small></span>'+
@@ -2338,7 +2343,7 @@ function addProductToCart(p){
       btn.addEventListener('mousedown',function(e){
         e.preventDefault();
         var p=results[Number(btn.dataset.r3Search)];
-        hide();if(p)addProductToCart(p);
+        hide();if(p)selectProductFromSearch(p);
       });
     });
   }
@@ -2382,8 +2387,8 @@ function addProductToCart(p){
         var q=input.value.trim().toLowerCase();
         exact=products.find(function(p){return p.code.toLowerCase()===q||String(p.barcode||'').toLowerCase()===q});
       }catch(err){}
-      if(active>=0){e.preventDefault();e.stopPropagation();var p=results[active];hide();addProductToCart(p)}
-      else if(!exact){e.preventDefault();e.stopPropagation();var p2=results[0];hide();addProductToCart(p2)}
+      if(active>=0){e.preventDefault();e.stopPropagation();var p=results[active];hide();selectProductFromSearch(p)}
+      else if(!exact){e.preventDefault();e.stopPropagation();var p2=results[0];hide();selectProductFromSearch(p2)}
       /* código exato/leitor: Enter segue o fluxo atual do formulário */
     }
   },true);

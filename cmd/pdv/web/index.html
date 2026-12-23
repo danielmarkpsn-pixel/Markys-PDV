@@ -2393,6 +2393,7 @@ function selectProductFromSearch(p){
   if(qty){if(!qty.value||Number(qty.value)<=0)qty.value='1';qty.focus();qty.select()}
   return true;
 }
+window.selectProductFromSearch=selectProductFromSearch; /* bipar usa a mesma seleção */
 (function setupNameSearch(){
   var input=$('#scanCode'),form=$('#addItem');
   if(!input||!form)return;
@@ -3944,4 +3945,213 @@ document.addEventListener('keydown',function(e){
 <style>
 /* Pagamento limpo: Mais opções fechado esconde tudo dentro (dividir incluso) */
 #view-sale .payment-more:not([open]) .payment-more-body{display:none!important}
+</style>
+
+<script>
+/* ===== Caixa de dia anterior + bipar só seleciona (dan, 2026-12-23) =====
+   1) Caixa aberto em dia anterior: aviso claro ao entrar (login/frente de
+      caixa), com opção de ir fechar. NÃO fecha sozinho e NÃO trava a
+      venda — mas o banner fica visível até fechar, pra não misturar os
+      valores de um dia com o outro sem perceber.
+   2) Bipar/digitar código exato + Enter: SÓ seleciona o item e foca a
+      quantidade (igual busca por nome). Quem lança na lista é o Enter
+      na quantidade. */
+(function(){
+  function byId(id){return document.getElementById(id)}
+  function esc(v){return String(v==null?'':v).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+  /* ---------- 2) Bipar/código exato só seleciona ---------- */
+  var scan=byId('scanCode');
+  if(scan){
+    scan.addEventListener('keydown',function(e){
+      if(e.key!=='Enter')return;
+      var q=scan.value.trim();if(!q)return;
+      /* busca por nome com item destacado: a camada da busca escolhe */
+      var drop=byId('r3SearchDrop');
+      if(drop&&!drop.hidden&&drop.querySelector('.r3-active'))return;
+      var ql=q.toLowerCase(),exact=null;
+      try{
+        exact=(typeof products!=='undefined'?products:[]).find(function(p){
+          return p.active!==false&&(String(p.code).toLowerCase()===ql||String(p.barcode||'').toLowerCase()===ql);
+        });
+      }catch(err){}
+      if(exact){
+        e.preventDefault();e.stopPropagation();
+        if(drop)drop.hidden=true;
+        selectProductFromSearch(exact);
+        var m=byId('saleMessage');
+        if(m)m.textContent='Item selecionado — informe a quantidade e aperte Enter para lançar na lista.';
+        return;
+      }
+      /* Código de barras fora do catálogo carregado: consulta e seleciona.
+         Só intercepta código com cara de barras/SKU (sem espaço), pra não
+         atrapalhar a busca por nome. */
+      if(/^[A-Za-z0-9._-]{3,}$/.test(q)&&typeof api==='function'){
+        e.preventDefault();e.stopPropagation();
+        api('/api/products/search?q='+encodeURIComponent(q)).then(function(rows){
+          var p=(Array.isArray(rows)?rows:[]).find(function(x){
+            return String(x.code).toLowerCase()===ql||String(x.barcode||'').toLowerCase()===ql;
+          });
+          if(p){
+            selectProductFromSearch(p);
+            var m2=byId('saleMessage');
+            if(m2)m2.textContent='Item selecionado — informe a quantidade e aperte Enter para lançar na lista.';
+          }else{
+            var m3=byId('saleMessage');
+            if(m3)m3.textContent='Produto não encontrado. Confira o código ou cadastre o produto.';
+            scan.focus();scan.select();
+          }
+        }).catch(function(){
+          var m4=byId('saleMessage');
+          if(m4)m4.textContent='Produto não encontrado. Confira o código ou cadastre o produto.';
+        });
+      }
+    },true);
+  }
+
+  /* ---------- 1) Caixa aberto de dia anterior ---------- */
+  function parseOpenedAt(v){
+    if(!v)return null;
+    var s=String(v).trim().replace(' ','T');
+    if(!/[Zz]$|[+-]\d{2}:?\d{2}$/.test(s))s+='Z'; /* banco grava UTC */
+    var d=new Date(s);
+    return isNaN(d)?null:d;
+  }
+  function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+  function oldCashInfo(cash){
+    if(!cash||!cash.open||!cash.opened_at)return null;
+    var opened=parseOpenedAt(cash.opened_at);if(!opened)return null;
+    var today=new Date();
+    if(dayKey(opened)>=dayKey(today))return null;
+    var days=Math.round((new Date(today.getFullYear(),today.getMonth(),today.getDate())-
+      new Date(opened.getFullYear(),opened.getMonth(),opened.getDate()))/86400000);
+    return {cash:cash,opened:opened,days:days};
+  }
+  function warnText(info){
+    var when=info.opened.toLocaleDateString('pt-BR')+' às '+
+      info.opened.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    var ago=info.days===1?'ontem':'há '+info.days+' dias';
+    return {when:when,ago:ago,
+      title:'Caixa aberto desde '+ago+' ('+when+')',
+      body:'Este caixa não foi fechado no dia em que abriu. O caixa deve ser aberto e fechado no mesmo dia: feche este caixa e abra um novo para não misturar os valores de um dia com o outro. Você pode continuar vendendo, mas as vendas entram neste caixa antigo.'};
+  }
+  function goCloseCash(){
+    hideModal();
+    var btn=document.querySelector('[data-view="view-cash"]');
+    if(typeof activateView==='function')activateView('view-cash',btn);
+    else if(btn)btn.click();
+    setTimeout(function(){
+      var amt=document.querySelector('#closeCashForm [name="amount"]');
+      if(amt&&!byId('closeCash').hidden){amt.focus();amt.select()}
+    },350);
+  }
+  /* Banner persistente na frente de caixa e no controle de caixa */
+  function ensureBanner(viewId){
+    var view=byId(viewId);if(!view)return null;
+    var id='oldCashBanner-'+viewId,el=byId(id);
+    if(!el){
+      el=document.createElement('div');
+      el.id=id;el.className='old-cash-banner';el.hidden=true;
+      el.setAttribute('role','alert');
+      view.insertBefore(el,view.firstChild);
+    }
+    return el;
+  }
+  function renderBanners(info){
+    ['view-sale','view-cash'].forEach(function(viewId){
+      var el=ensureBanner(viewId);if(!el)return;
+      if(!info){el.hidden=true;el.innerHTML='';return}
+      var t=warnText(info);
+      el.innerHTML='<div class="old-cash-banner-text"><strong>⚠ '+esc(t.title)+'</strong><span>'+esc(t.body)+'</span></div>'+
+        '<button type="button" class="old-cash-banner-btn">'+(viewId==='view-cash'?'Fechar este caixa':'Ir fechar o caixa')+'</button>';
+      el.hidden=false;
+      el.querySelector('button').addEventListener('click',goCloseCash);
+    });
+  }
+  /* Modal uma vez por login/dia, sem travar a venda */
+  var modal=null;
+  function ensureModal(){
+    if(modal)return modal;
+    modal=document.createElement('div');
+    modal.id='oldCashModal';modal.className='old-cash-modal';modal.hidden=true;
+    modal.innerHTML='<div class="old-cash-box" role="alertdialog" aria-modal="true" aria-labelledby="oldCashTitle">'+
+      '<h3 id="oldCashTitle"></h3><p id="oldCashBody"></p>'+
+      '<div class="old-cash-actions"><button type="button" id="oldCashGoClose">Ir fechar o caixa</button>'+
+      '<button type="button" id="oldCashContinue" class="secondary">Continuar vendendo</button></div></div>';
+    document.body.appendChild(modal);
+    byId('oldCashGoClose').addEventListener('click',goCloseCash);
+    byId('oldCashContinue').addEventListener('click',function(){
+      hideModal();
+      var s=byId('scanCode');
+      if(s&&byId('view-sale')&&!byId('view-sale').hidden)s.focus();
+    });
+    modal.addEventListener('keydown',function(e){
+      /* atalho nenhum atravessa o aviso pra tela de trás */
+      if(/^F\d{1,2}$/.test(e.key)||e.key==='Enter'&&document.activeElement===modal)e.stopPropagation();
+      if(e.key==='Escape'){e.preventDefault();byId('oldCashContinue').click()}
+      if(e.key==='Tab'){
+        var btns=[byId('oldCashGoClose'),byId('oldCashContinue')];
+        var i=btns.indexOf(document.activeElement);
+        e.preventDefault();
+        btns[(i+(e.shiftKey?-1:1)+btns.length)%btns.length].focus();
+      }
+    });
+    return modal;
+  }
+  function hideModal(){if(modal)modal.hidden=true}
+  function maybeShowModal(info){
+    var shell=byId('appShell');
+    if(!info||!shell||shell.hidden)return;
+    var key='mkOldCashWarned:'+info.cash.id+':'+dayKey(new Date());
+    try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1')}catch(e){}
+    var m=ensureModal(),t=warnText(info);
+    byId('oldCashTitle').textContent='⚠ '+t.title;
+    byId('oldCashBody').textContent=t.body;
+    m.hidden=false;
+    byId('oldCashGoClose').focus();
+  }
+  var checking=false;
+  function checkOldCash(){
+    if(checking)return;checking=true;
+    fetch('/api/cash').then(function(r){
+      if(!r.ok)throw new Error('sem sessão');
+      return r.json();
+    }).then(function(cash){
+      var info=oldCashInfo(cash);
+      renderBanners(info);
+      maybeShowModal(info);
+    }).catch(function(){/* antes do login: silêncio */})
+    .then(function(){checking=false});
+  }
+  window.mkCheckOldCash=checkOldCash;
+  /* Ao entrar na frente de caixa / controle, ao logar e de minuto em
+     minuto (virada do dia com o sistema aberto também avisa). */
+  ['view-sale','view-cash'].forEach(function(viewId){
+    var view=byId(viewId);if(!view)return;
+    new MutationObserver(function(){if(!view.hidden)checkOldCash()})
+      .observe(view,{attributes:true,attributeFilter:['hidden']});
+  });
+  var shell=byId('appShell');
+  if(shell)new MutationObserver(function(){if(!shell.hidden)checkOldCash()})
+    .observe(shell,{attributes:true,attributeFilter:['hidden']});
+  setInterval(checkOldCash,60000);
+  setTimeout(checkOldCash,800);
+})();
+</script>
+<style>
+.old-cash-banner{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff4d6;border:2px solid #d9a400;color:#5c4300;border-radius:16px;padding:14px 18px;margin:0 0 14px;font-size:15px;line-height:1.45}
+.old-cash-banner[hidden]{display:none!important}
+.old-cash-banner-text{display:flex;flex-direction:column;gap:3px;flex:1;min-width:260px}
+.old-cash-banner-text strong{font-size:17px}
+.old-cash-banner-btn{background:#081a38;color:#f3d27a;border:0;border-radius:12px;padding:12px 20px;font-weight:800;cursor:pointer;white-space:nowrap;width:auto!important;flex:0 0 auto}
+.old-cash-modal{position:fixed;inset:0;background:rgba(4,12,28,.62);display:flex;align-items:center;justify-content:center;z-index:9999;padding:18px}
+.old-cash-modal[hidden]{display:none!important}
+.old-cash-box{background:#fffdf4;color:#17233b;border:2px solid #d9a400;border-radius:22px;max-width:560px;width:100%;padding:26px 28px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.old-cash-box h3{margin:0 0 10px;font-size:21px;color:#7a5800}
+.old-cash-box p{margin:0;font-size:16px;line-height:1.55}
+.old-cash-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}
+.old-cash-actions button{flex:1;min-width:180px;padding:14px 18px;border-radius:14px;font-weight:800;cursor:pointer}
+#oldCashGoClose{background:#081a38;color:#f3d27a;border:0}
+#oldCashContinue{background:#fff;color:#17233b;border:2px solid #b9c4d6}
+.old-cash-actions button:focus-visible,.old-cash-banner-btn:focus-visible{outline:3px solid #d9a400;outline-offset:2px}
 </style>

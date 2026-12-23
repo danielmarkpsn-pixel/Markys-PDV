@@ -97,9 +97,17 @@ CREATE INDEX IF NOT EXISTS idx_credit_payments_session ON credit_payments(cash_s
 	}
 	rows.Close()
 	if !hasDue {
-		_, err = db.Exec(`ALTER TABLE credit_accounts ADD COLUMN due_date TEXT`)
+		if _, err = db.Exec(`ALTER TABLE credit_accounts ADD COLUMN due_date TEXT`); err != nil {
+			return err
+		}
 	}
-	return err
+	// Diferença de fechamento congelada na sessão.
+	for _, col := range []string{"expected_amount_cents", "difference_cents"} {
+		_, _ = db.Exec("ALTER TABLE cash_sessions ADD COLUMN " + col + " INTEGER")
+	}
+	// Um caixa aberto por terminal, garantido pelo banco.
+	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cash_one_open_per_terminal ON cash_sessions(terminal_id) WHERE status='open' AND terminal_id IS NOT NULL`)
+	return nil
 }
 
 // migratePaymentsFiado: bancos antigos têm CHECK em payments sem 'fiado',
@@ -882,28 +890,47 @@ func (a *App) cashMovements(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		userID := requestUserID(a, r)
+		// Manager conferido antes da transação (consulta a.db).
+		managerOK := true
 		if req.Type == "sangria" {
-			// Sangria tira dinheiro da gaveta: operador só com gerente.
 			u := a.currentUser(r)
 			if u == nil || !isManagerRole(u.Role) {
 				if _, ok := a.verifyManagerCredentials(req.ManagerUsername, req.ManagerPassword); !ok {
-					http.Error(w, "Sangria exige autorização de gerente", 403)
-					return
+					managerOK = false
 				}
-				a.writeAudit(userID, "manager_sangria_authorized", "cash_session", strconv.FormatInt(sessionID, 10), "Sangria autorizada por gerente")
 			}
-			// Teto: nunca acima do dinheiro esperado na gaveta.
+		}
+		if !managerOK {
+			http.Error(w, "Sangria exige autorização de gerente", 403)
+			return
+		}
+		tx, err := a.db.Begin()
+		if err != nil {
+			http.Error(w, "Erro ao registrar movimentação", 500)
+			return
+		}
+		defer tx.Rollback()
+		// Recheck dentro da transação: caixa pode ter fechado no meio.
+		{
+			var stillOpen int
+			if err := tx.QueryRow("SELECT COUNT(*) FROM cash_sessions WHERE id=? AND status='open'", sessionID).Scan(&stillOpen); err != nil || stillOpen == 0 {
+				http.Error(w, "O caixa foi fechado; abra um novo caixa", 409)
+				return
+			}
+		}
+		if req.Type == "sangria" {
+			// Teto dentro da transação: nunca acima do esperado.
 			var opening int64
-			if err := a.db.QueryRow("SELECT opening_amount_cents FROM cash_sessions WHERE id=?", sessionID).Scan(&opening); err != nil {
+			if err := tx.QueryRow("SELECT opening_amount_cents FROM cash_sessions WHERE id=?", sessionID).Scan(&opening); err != nil {
 				http.Error(w, "Erro ao consultar caixa", 500)
 				return
 			}
-			totals, err := cashPaymentTotals(a.db, sessionID)
+			totals, err := cashPaymentTotals(tx, sessionID)
 			if err != nil {
 				http.Error(w, "Erro ao calcular caixa", 500)
 				return
 			}
-			sangriaSoFar, reforcoSoFar, creditCash, err := cashMovementTotals(a.db, sessionID)
+			sangriaSoFar, reforcoSoFar, creditCash, err := cashMovementTotals(tx, sessionID)
 			if err != nil {
 				http.Error(w, "Erro ao calcular caixa", 500)
 				return
@@ -914,7 +941,7 @@ func (a *App) cashMovements(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		res, err := a.db.Exec(`INSERT INTO cash_movements(cash_session_id,type,amount_cents,reason,operator_id) VALUES(?,?,?,?,?)`,
+		res, err := tx.Exec(`INSERT INTO cash_movements(cash_session_id,type,amount_cents,reason,operator_id) VALUES(?,?,?,?,?)`,
 			sessionID, req.Type, req.Amount, req.Reason, nullableUserID(userID))
 		if err != nil {
 			http.Error(w, "Não foi possível registrar a movimentação", 500)
@@ -923,6 +950,10 @@ func (a *App) cashMovements(w http.ResponseWriter, r *http.Request) {
 		id, err := res.LastInsertId()
 		if err != nil {
 			http.Error(w, "Não foi possível identificar a movimentação", 500)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			http.Error(w, "Não foi possível confirmar a movimentação", 500)
 			return
 		}
 		a.writeAudit(userID, "cash_"+req.Type, "cash_session", strconv.FormatInt(sessionID, 10),
@@ -1092,7 +1123,8 @@ func (a *App) credit(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		rows, err := a.db.Query(`SELECT c.id,c.name,
 			COALESCE((SELECT SUM(amount_cents) FROM credit_accounts WHERE customer_id=c.id),0),
-			COALESCE((SELECT SUM(amount_cents) FROM credit_payments WHERE customer_id=c.id),0)
+			COALESCE((SELECT SUM(amount_cents) FROM credit_payments WHERE customer_id=c.id),0),
+			COALESCE((SELECT MIN(due_date) FROM credit_accounts WHERE customer_id=c.id AND due_date IS NOT NULL AND due_date<>''),'')
 			FROM customers c
 			WHERE EXISTS(SELECT 1 FROM credit_accounts WHERE customer_id=c.id)
 			   OR EXISTS(SELECT 1 FROM credit_payments WHERE customer_id=c.id)
@@ -1108,15 +1140,18 @@ func (a *App) credit(w http.ResponseWriter, r *http.Request) {
 			Debt         int64  `json:"total_debt_cents"`
 			Paid         int64  `json:"total_paid_cents"`
 			Balance      int64  `json:"balance_cents"`
+			NextDueDate  string `json:"next_due_date"`
+			Overdue      bool   `json:"overdue"`
 		}
 		out := []balance{}
 		for rows.Next() {
 			var b balance
-			if err := rows.Scan(&b.CustomerID, &b.CustomerName, &b.Debt, &b.Paid); err != nil {
+			if err := rows.Scan(&b.CustomerID, &b.CustomerName, &b.Debt, &b.Paid, &b.NextDueDate); err != nil {
 				http.Error(w, "Erro ao ler saldos de fiado", 500)
 				return
 			}
 			b.Balance = b.Debt - b.Paid
+			b.Overdue = b.Balance > 0 && b.NextDueDate != "" && b.NextDueDate < time.Now().Format("2006-01-02")
 			out = append(out, b)
 		}
 		if err := rows.Err(); err != nil {
@@ -1238,13 +1273,7 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sessionID any
-	// Vincula ao caixa aberto em qualquer forma (relatório do caixa);
-	// o esperado em gaveta soma só a parte em dinheiro.
-	if terminalID, _, err := resolveCashTerminal(a.db, terminalKey(r)); err == nil {
-		if id, err := a.openCashSessionID(terminalID); err == nil {
-			sessionID = id
-		}
-	}
+	terminalIDForSession, _, _ := resolveCashTerminal(a.db, terminalKey(r))
 	// Resolver o operador ANTES de abrir a transação: o banco roda com
 	// MaxOpenConns(1), então consultar a.db (currentUser) com a transação
 	// aberta esperando a única conexão trava para sempre (deadlock).
@@ -1275,6 +1304,14 @@ func (a *App) creditPayments(w http.ResponseWriter, r *http.Request) {
 		a.writeAudit(userID, "credit_payment_duplicate_replayed", "customer", strconv.FormatInt(req.CustomerID, 10), "Envio duplicado do mesmo pagamento de fiado reconhecido; nada gravado de novo")
 		replayIdempotency(w, stored)
 		return
+	}
+	// Sessão resolvida DENTRO da transação: se o caixa fechou no meio,
+	// o recebimento não entra em caixa fechado.
+	if terminalIDForSession > 0 {
+		var sid int64
+		if err := tx.QueryRow(`SELECT id FROM cash_sessions WHERE status='open' AND terminal_id=? ORDER BY id DESC LIMIT 1`, terminalIDForSession).Scan(&sid); err == nil {
+			sessionID = sid
+		}
 	}
 	var customerName string
 	if err := tx.QueryRow("SELECT name FROM customers WHERE id=?", req.CustomerID).Scan(&customerName); err != nil {

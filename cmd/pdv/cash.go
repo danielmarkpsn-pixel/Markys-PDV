@@ -124,7 +124,7 @@ func (a *App) cash(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			expected := opening + totals["cash"] + reforco - sangria + creditCash
-			_, err = tx.Exec(`UPDATE cash_sessions SET closing_amount_cents=?,closed_by=?,closed_at=CURRENT_TIMESTAMP,status='closed' WHERE id=? AND terminal_id=? AND status='open'`, req.Amount, nullableUserID(userID), id, terminalID)
+			_, err = tx.Exec(`UPDATE cash_sessions SET closing_amount_cents=?,expected_amount_cents=?,difference_cents=?,closed_by=?,closed_at=CURRENT_TIMESTAMP,status='closed' WHERE id=? AND terminal_id=? AND status='open'`, req.Amount, expected, req.Amount-expected, nullableUserID(userID), id, terminalID)
 			if err != nil {
 				http.Error(w, "Não foi possível fechar caixa", 500)
 				return

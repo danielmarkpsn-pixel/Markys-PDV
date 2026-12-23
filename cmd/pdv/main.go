@@ -459,20 +459,41 @@ func (a *App) products(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Código, nome, unidade e valores válidos são obrigatórios", 400)
 			return
 		}
+		// Código de barras/código não podem colidir com outro produto
+		// (senão o bipe vende o produto errado em silêncio).
+		{
+			excludeID := int64(0)
+			if r.Method == http.MethodPut {
+				excludeID, _ = strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("id")), 10, 64)
+			}
+			var clash string
+			err := a.db.QueryRow(`SELECT name FROM products WHERE id<>? AND (upper(code)=upper(?) OR (barcode<>'' AND upper(barcode)=upper(?)) OR (?<>'' AND (upper(code)=upper(?) OR upper(barcode)=upper(?)))) LIMIT 1`,
+				excludeID, p.Code, p.Code, p.Barcode, p.Barcode, p.Barcode).Scan(&clash)
+			if err == nil {
+				http.Error(w, "Código/código de barras já usado por: "+clash, 409)
+				return
+			}
+		}
 		if r.Method == http.MethodPut {
 			id, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("id")), 10, 64)
 			if err != nil || id <= 0 {
 				http.Error(w, "ID do produto inválido", 400)
 				return
 			}
+			tx, err := a.db.Begin()
+			if err != nil {
+				http.Error(w, "Não foi possível atualizar o produto", 500)
+				return
+			}
+			defer tx.Rollback()
 			var oldCode string
 			var oldStock float64
-			if err := a.db.QueryRow("SELECT code,stock FROM products WHERE id=?", id).Scan(&oldCode, &oldStock); err != nil {
+			if err := tx.QueryRow("SELECT code,stock FROM products WHERE id=?", id).Scan(&oldCode, &oldStock); err != nil {
 				http.Error(w, "Produto não encontrado", 404)
 				return
 			}
-			_, err = a.db.Exec(`UPDATE products SET code=?,name=?,unit=?,price_cents=?,cost_cents=?,barcode=?,category_id=NULLIF(?,0),supplier_id=NULLIF(?,0),stock=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`, p.Code, p.Name, p.Unit, p.Price, p.Cost, p.Barcode, p.CategoryID, p.SupplierID, p.Stock, id)
-			if err != nil {
+			_ = oldCode
+			if _, err = tx.Exec(`UPDATE products SET code=?,name=?,unit=?,price_cents=?,cost_cents=?,barcode=?,category_id=NULLIF(?,0),supplier_id=NULLIF(?,0),stock=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`, p.Code, p.Name, p.Unit, p.Price, p.Cost, p.Barcode, p.CategoryID, p.SupplierID, p.Stock, id); err != nil {
 				http.Error(w, "Não foi possível atualizar o produto; confira se o código já existe", 409)
 				return
 			}
@@ -480,10 +501,14 @@ func (a *App) products(w http.ResponseWriter, r *http.Request) {
 			p.Active = true
 			if p.Stock != oldStock {
 				delta := p.Stock - oldStock
-				if _, err = a.db.Exec("INSERT INTO stock_movements(product_id,movement_type,quantity,reference_type,note) VALUES(?, 'adjustment', ?, 'manual', ?)", id, delta, "Ajuste ao editar cadastro do produto"); err != nil {
-					http.Error(w, "Produto atualizado, mas não foi possível registrar o ajuste de estoque", 500)
+				if _, err = tx.Exec("INSERT INTO stock_movements(product_id,movement_type,quantity,reference_type,note) VALUES(?, 'adjustment', ?, 'manual', ?)", id, delta, "Ajuste ao editar cadastro do produto"); err != nil {
+					http.Error(w, "Não foi possível registrar o ajuste de estoque", 500)
 					return
 				}
+			}
+			if err = tx.Commit(); err != nil {
+				http.Error(w, "Não foi possível confirmar a atualização", 500)
+				return
 			}
 			a.writeAudit(requestUserID(a, r), "product_updated", "product", strconv.FormatInt(id, 10), "Produto atualizado: "+p.Code+" · "+p.Name)
 			jsonOut(w, 200, p)
@@ -989,7 +1014,7 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 	methods := map[string]bool{"cash": true, "pix": true, "debit": true, "credit": true, "voucher": true, "fiado": true}
 	var paid int64
 	for _, p := range req.Payments {
-		if !methods[p.Method] || p.Amount <= 0 || paid > math.MaxInt64-p.Amount {
+		if !methods[p.Method] || p.Amount < 0 || paid > math.MaxInt64-p.Amount {
 			http.Error(w, "Invalid payment method or amount", 400)
 			return
 		}
@@ -1087,8 +1112,14 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Inactive product: "+code, 400)
 			return
 		}
-		if qty > p.Stock {
-			http.Error(w, "Insufficient stock for: "+p.Name, 409)
+		if qty > p.Stock+1e-9 {
+			http.Error(w, "Estoque insuficiente para: "+p.Name, 409)
+			return
+		}
+		unitUp := strings.ToUpper(strings.TrimSpace(p.Unit))
+		weighed := unitUp == "KG" || unitUp == "G" || unitUp == "L" || unitUp == "ML" || unitUp == "M" || unitUp == "MT"
+		if !weighed && math.Abs(qty-math.Round(qty)) > 1e-9 {
+			http.Error(w, "Quantidade fracionada só para produto de peso/medida: "+p.Name, 400)
 			return
 		}
 		lineValue := qty * float64(p.Price)
@@ -1103,6 +1134,29 @@ func (a *App) createSale(w http.ResponseWriter, r *http.Request) {
 		}
 		subtotal += lineTotal
 		lines = append(lines, saleLine{Product: p, Quantity: qty, LineTotal: lineTotal})
+	}
+	// SKU + código de barras do mesmo produto viram uma linha só.
+	{
+		merged := []saleLine{}
+		pos := map[int64]int{}
+		subtotal = 0
+		for _, l := range lines {
+			if i, ok := pos[l.Product.ID]; ok {
+				merged[i].Quantity += l.Quantity
+				merged[i].LineTotal = int64(math.Round(merged[i].Quantity * float64(merged[i].Product.Price)))
+			} else {
+				pos[l.Product.ID] = len(merged)
+				merged = append(merged, l)
+			}
+		}
+		lines = merged
+		for _, l := range lines {
+			if l.Quantity > l.Product.Stock+1e-9 {
+				http.Error(w, "Estoque insuficiente para: "+l.Product.Name, 409)
+				return
+			}
+			subtotal += l.LineTotal
+		}
 	}
 	if req.Discount > subtotal {
 		http.Error(w, "Discount cannot exceed subtotal", 400)

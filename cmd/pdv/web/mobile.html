@@ -89,6 +89,7 @@ $('#loginBtn').onclick=async function(){var m=$('#loginMsg');m.className='msg';m
  catch(e){m.className='msg err';m.textContent=e.message}};
 $('#logoutBtn').onclick=async function(){try{await api('/api/auth/logout',{method:'POST',body:{}})}catch(e){}cart=[];render();show('loginView')};
 async function loadCash(){var bar=$('#cashBar');try{var c=await api('/api/cash');
+  if(c.open&&c.opened_at){var d=new Date(c.opened_at.replace(' ','T')+'Z');var hoje=new Date();if(d.toDateString()!==hoje.toDateString()){bar.innerHTML='<span class="closed"><b>⚠ Caixa aberto desde '+d.toLocaleDateString('pt-BR')+'.</b></span> Feche no computador e abra o caixa de hoje pra não misturar os dias.';return}}
  if(c.open){bar.innerHTML='Caixa <b>aberto</b> · ' + esc(c.terminal_code||'') + (c.operator_name?' · '+esc(c.operator_name):'')}
  else{bar.innerHTML='<span class="closed"><b>Caixa fechado.</b></span> Abra o caixa pra vender. <button class="btn" id="openCashBtn" style="margin-top:10px">Abrir caixa</button>';
   $('#openCashBtn').onclick=async function(){try{await api('/api/cash',{method:'POST',body:{action:'open',amount_cents:0}});loadCash()}catch(e){bar.textContent=e.message}}}}
